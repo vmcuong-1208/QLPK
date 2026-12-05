@@ -1,0 +1,32 @@
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: linear-gradient(135deg, #f0f5ff 0%, #e6f4ff 50%, #d6eafc 75%);
+
+  &__card {
+    width: 100%;
+    max-width: 420px;
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+  }
+
+  &__header {
+    text-align: center;
+    margin-bottom: 24px;
+  }
+
+  &__title {
+    margin-bottom: 4px !important;
+  }
+
+  &__alert {
+    margin-bottom: 16px;
+  }
+
+  &__submit {
+    margin-top: 8px;
+  }
+}
