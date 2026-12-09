@@ -30,6 +30,10 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCustomerStore } from "@/features/customers/store/customerStore";
+import { useRecordStore } from "@/features/customers/store/recordStore";
+import { customerService } from "@/features/customers/services/customerService";
+import type { MedicalRecord } from "@/features/customers/types/record.types";
+import { IcdSelectField } from "./IcdSelectField";
 
 interface ServiceItem {
   key: string;
@@ -43,9 +47,17 @@ interface ServiceItem {
   total: number;
 }
 
+interface VisitHistoryItem {
+  key: string;
+  date: string;
+  serviceName: string;
+  doctorName: string;
+}
+
 interface AddRecordDrawerProps {
   open: boolean;
   customerName?: string;
+  editingRecord?: MedicalRecord | null;
   onClose: () => void;
   onCreateCustomer?: () => void;
 }
@@ -64,6 +76,7 @@ const SERVICE_COLUMN_OPTIONS = [
 export function AddRecordDrawer({
   open,
   customerName,
+  editingRecord,
   onClose,
   onCreateCustomer,
 }: AddRecordDrawerProps) {
@@ -73,6 +86,7 @@ export function AddRecordDrawer({
     SERVICE_COLUMN_OPTIONS.map((c) => c.key),
   );
   const customers = useCustomerStore((state) => state.customers);
+  const { records, addRecord, updateRecord } = useRecordStore();
 
   const getInitials = (name: string) => {
     const parts = name.trim().split(/\s+/);
@@ -83,13 +97,26 @@ export function AddRecordDrawer({
   };
 
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+    if (editingRecord) {
+      form.setFieldsValue({
+        customer: editingRecord.customerName,
+        registeredDate: editingRecord.registeredDate
+          ? dayjs(editingRecord.registeredDate, "DD/MM/YYYY")
+          : dayjs(),
+        receiver: editingRecord.receiver || undefined,
+        salesStaff: editingRecord.salesStaff || undefined,
+        department: editingRecord.department || undefined,
+        sender: editingRecord.sender || undefined,
+        symptoms: editingRecord.symptoms || undefined,
+      });
+    } else {
       form.setFieldsValue({
         customer: customerName || undefined,
         registeredDate: dayjs(),
       });
     }
-  }, [open, customerName, form]);
+  }, [open, customerName, editingRecord, form]);
 
   const handleClose = () => {
     form.resetFields();
@@ -98,12 +125,55 @@ export function AddRecordDrawer({
   };
 
   const handleSave = (withPayment = false) => {
-    form.validateFields().then(() => {
-      message.success(
-        withPayment
-          ? "Lưu hồ sơ & thu tiền thành công!"
-          : "Lưu hồ sơ thành công!",
+    form.validateFields().then((values) => {
+      const matchedCustomer = customers.find(
+        (c) => c.fullName === values.customer,
       );
+      const prefix = `BA${dayjs().format("YYMMDD")}`;
+      const sameDaySeqs = records
+        .filter((r) => r.recordCode.startsWith(prefix))
+        .map((r) => Number(r.recordCode.slice(prefix.length)) || 0);
+      const nextSeq =
+        (sameDaySeqs.length > 0 ? Math.max(...sameDaySeqs) : 0) + 1;
+      const generatedCode = `${prefix}${String(nextSeq).padStart(5, "0")}`;
+
+      const recordData: MedicalRecord = {
+        key: editingRecord ? editingRecord.key : String(Date.now()),
+        recordCode: editingRecord ? editingRecord.recordCode : generatedCode,
+        registeredDate: values.registeredDate
+          ? values.registeredDate.format("DD/MM/YYYY")
+          : dayjs().format("DD/MM/YYYY"),
+        customerName: values.customer || "",
+        patientCode:
+          editingRecord?.patientCode ||
+          matchedCustomer?.patientCode ||
+          (matchedCustomer ? `PT${matchedCustomer.key.slice(-8)}` : ""),
+        sender: values.sender || "",
+        salesStaff: values.salesStaff || "",
+        appointmentTime: editingRecord?.appointmentTime || "",
+        symptoms: values.symptoms || "",
+        paymentStatus: withPayment
+          ? "paid"
+          : editingRecord?.paymentStatus || "none",
+        receiver: values.receiver || "",
+        department: values.department || "",
+        creator: editingRecord?.creator || "Admin",
+        serviceCount: editingRecord
+          ? editingRecord.serviceCount
+          : services.length,
+      };
+
+      if (editingRecord) {
+        updateRecord(recordData);
+        message.success("Cập nhật hồ sơ thành công!");
+      } else {
+        addRecord(recordData);
+        message.success(
+          withPayment
+            ? "Lưu hồ sơ & thu tiền thành công!"
+            : "Lưu hồ sơ thành công!",
+        );
+      }
       handleClose();
     });
   };
@@ -143,7 +213,14 @@ export function AddRecordDrawer({
     { title: "Phụ thu", dataIndex: "surcharge", key: "surcharge", width: 90 },
     { title: "VAT (%)", dataIndex: "vat", key: "vat", width: 80 },
     { title: "Số lượng", dataIndex: "quantity", key: "quantity", width: 90 },
-    { title: "Thành tiền", dataIndex: "total", key: "total", width: 110 },
+    { title: "", key: "spacer" },
+    {
+      title: "Thành tiền",
+      dataIndex: "total",
+      key: "total",
+      width: 110,
+      fixed: "right" as const,
+    },
     {
       title: (
         <span className="flex items-center justify-center gap-1">
@@ -157,7 +234,7 @@ export function AddRecordDrawer({
                 <Checkbox.Group
                   value={visibleServiceCols}
                   onChange={(vals) => setVisibleServiceCols(vals as string[])}
-                  className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:!ps-1.5"
+                  className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:ps-1.5!"
                 >
                   {SERVICE_COLUMN_OPTIONS.map((col) => (
                     <Checkbox key={col.key} value={col.key}>
@@ -186,9 +263,9 @@ export function AddRecordDrawer({
       ),
       key: "cancel",
       align: "center" as const,
+      fixed: "right" as const,
       width: 80,
     },
-    { title: "", key: "spacer" },
   ].filter(
     (col) =>
       col.key === "cancel" ||
@@ -196,11 +273,29 @@ export function AddRecordDrawer({
       visibleServiceCols.includes(col.key as string),
   );
 
+  const visitHistoryColumns: ColumnsType<VisitHistoryItem> = [
+    { title: "Ngày", dataIndex: "date", key: "date", width: 140, filters: [] },
+    {
+      title: "Dịch vụ",
+      dataIndex: "serviceName",
+      key: "serviceName",
+      width: 200,
+      filters: [],
+    },
+    {
+      title: "BS thực hiện",
+      dataIndex: "doctorName",
+      key: "doctorName",
+      width: 180,
+    },
+    { title: "", key: "spacer" },
+  ];
+
   const totalAmount = services.reduce((sum, item) => sum + item.total, 0);
 
   return (
     <Drawer
-      title="Thêm mới hồ sơ"
+      title={editingRecord ? "Chỉnh sửa hồ sơ" : "Thêm mới hồ sơ"}
       placement="right"
       width="100%"
       open={open}
@@ -247,10 +342,10 @@ export function AddRecordDrawer({
         </div>
       }
     >
-      <Row gutter={[16, 16]}>
-        {/* Cột trái: Bộ lọc & Gói dịch vụ */}
-        <Col xs={24} lg={5} xl={5}>
-          <div className="flex flex-col gap-3">
+      <div className="overflow-x-auto h-full">
+        <div className="flex gap-4 min-w-[900px] h-full">
+          {/* Cột trái: Bộ lọc & Gói dịch vụ (cố định 340px, không co lại) */}
+          <div className="w-[340px] min-w-[340px] shrink-0 border-r border-slate-200 pr-4 flex flex-col gap-3">
             <Input
               placeholder="Nhập từ khóa cần tìm"
               suffix={<ReloadOutlined className="text-slate-400 cursor-pointer" />}
@@ -261,7 +356,9 @@ export function AddRecordDrawer({
                 defaultValue="package"
                 options={[
                   { label: "Gói dịch vụ", value: "package" },
-                  { label: "Dịch vụ lẻ", value: "single" },
+                  { label: "Nhóm dịch vụ", value: "group" },
+                  { label: "Định hướng", value: "direction" },
+                  { label: "Liệu trình", value: "treatment" },
                 ]}
               />
               <Select
@@ -269,10 +366,7 @@ export function AddRecordDrawer({
                 allowClear
                 placeholder="Chọn gói dịch vụ"
                 suffixIcon={<ReloadOutlined className="text-slate-400" />}
-                options={[
-                  { label: "Gói khám tổng quát", value: "general" },
-                  { label: "Gói da liễu cơ bản", value: "derma" },
-                ]}
+                options={customerService.getServicePackageOptions()}
               />
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -289,10 +383,9 @@ export function AddRecordDrawer({
               </Button>
             </div>
           </div>
-        </Col>
 
-        {/* Cột phải: Thông tin hồ sơ + Bảng dịch vụ + Collapse */}
-        <Col xs={24} lg={19} xl={19}>
+          {/* Cột phải: Thông tin hồ sơ + Bảng dịch vụ + Collapse */}
+          <div className="flex-1 min-w-0 overflow-y-auto">
           <Form form={form} layout="horizontal" className="customer-form">
             <div className="border border-slate-200 rounded-lg overflow-hidden mb-3">
               <div className="bg-blue-50/70 px-4 py-2 font-semibold text-blue-600 text-sm border-b border-slate-200">
@@ -394,10 +487,7 @@ export function AddRecordDrawer({
                       <Select
                         allowClear
                         placeholder="Kỹ thuật viên"
-                        options={[
-                          { label: "KTV Nguyễn Văn A", value: "ktv1" },
-                          { label: "KTV Trần Thị B", value: "ktv2" },
-                        ]}
+                        options={customerService.getTechnicianOptions()}
                       />
                     </Form.Item>
                   </Col>
@@ -413,20 +503,14 @@ export function AddRecordDrawer({
                       <Select
                         allowClear
                         placeholder="Chọn người tiếp nhận"
-                        options={[
-                          { label: "Vũ Mạnh Cường", value: "Vũ Mạnh Cường" },
-                          { label: "Admin", value: "Admin" },
-                        ]}
+                        options={customerService.getReceiverOptions()}
                       />
                     </Form.Item>
                     <Form.Item name="salesStaff" label="NV kinh doanh">
                       <Select
                         allowClear
                         placeholder="NV kinh doanh"
-                        options={[
-                          { label: "NV Kinh doanh 1", value: "sale1" },
-                          { label: "NV Kinh doanh 2", value: "sale2" },
-                        ]}
+                        options={customerService.getSalesStaffOptions()}
                       />
                     </Form.Item>
                   </Col>
@@ -442,20 +526,14 @@ export function AddRecordDrawer({
                       <Select
                         allowClear
                         placeholder="Chọn khoa tiếp nhận"
-                        options={[
-                          { label: "Phòng Da Liễu", value: "Phòng Da Liễu" },
-                          { label: "Phòng Khám Nội", value: "Phòng Khám Nội" },
-                        ]}
+                        options={customerService.getDepartmentOptions()}
                       />
                     </Form.Item>
                     <Form.Item name="sender" label="Người gửi">
                       <Select
                         allowClear
                         placeholder="Chọn người gửi"
-                        options={[
-                          { label: "Bác sĩ A", value: "bs1" },
-                          { label: "Bác sĩ B", value: "bs2" },
-                        ]}
+                        options={customerService.getSenderOptions()}
                       />
                     </Form.Item>
                   </Col>
@@ -497,22 +575,7 @@ export function AddRecordDrawer({
                     <Row gutter={[16, 4]}>
                       <Col xs={24} md={16}>
                         <Form.Item name="icd" label="Chẩn đoán ICD">
-                          <Space.Compact className="w-full">
-                            <Form.Item name="icd" noStyle>
-                              <Select
-                                allowClear
-                                placeholder="Chọn ICD chính & phụ..."
-                                suffixIcon={
-                                  <ReloadOutlined className="text-slate-400" />
-                                }
-                                options={[
-                                  { label: "J00 - Viêm mũi họng cấp", value: "J00" },
-                                  { label: "L20 - Viêm da cơ địa", value: "L20" },
-                                ]}
-                              />
-                            </Form.Item>
-                            <Button type="primary" icon={<EyeOutlined />} />
-                          </Space.Compact>
+                          <IcdSelectField />
                         </Form.Item>
                       </Col>
                       <Col xs={24} md={8}>
@@ -531,16 +594,24 @@ export function AddRecordDrawer({
                     </span>
                   ),
                   children: (
-                    <div className="text-slate-400 text-sm py-2">
-                      Chưa có lịch sử khám trước của khách hàng
+                    <div className="customer-info__table-wrap">
+                      <Table<VisitHistoryItem>
+                        size="small"
+                        columns={visitHistoryColumns}
+                        dataSource={[]}
+                        locale={{ emptyText: "Không có dữ liệu" }}
+                        pagination={false}
+                        scroll={{ x: "max-content" }}
+                      />
                     </div>
                   ),
                 },
               ]}
             />
-          </Form>
-        </Col>
-      </Row>
+            </Form>
+          </div>
+        </div>
+      </div>
     </Drawer>
   );
 }

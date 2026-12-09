@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CloseOutlined,
   HomeOutlined,
@@ -27,63 +27,16 @@ import {
   message,
 } from "antd";
 import { useAuthStore } from "@/features/auth/store/authStore";
+import { dashboardService } from "@/features/dashboard/services/dashboardService";
 import { CustomerInfoPage } from "./CustomerInfo/CustomerInfoPage";
+import { CustomerRecordsPage } from "./CustomerRecords/CustomerRecordsPage";
 import "./AdminPage.scss";
 
 const { Sider, Header, Content } = Layout;
 
-const statCards = [
-  {
-    title: "KHÁCH HÀNG",
-    dotColor: "#1677ff",
-    rows: [
-      { label: "Khách hàng năm", value: "18" },
-      { label: "Khách hàng hoàn thành", value: "0/0" },
-    ],
-  },
-  {
-    title: "HỒ SƠ",
-    dotColor: "#fa8c16",
-    rows: [
-      { label: "Hồ sơ năm", value: "18" },
-      { label: "Hồ sơ tháng", value: "0" },
-    ],
-  },
-  {
-    title: "HIỆU SUẤT",
-    dotColor: "#52c41a",
-    rows: [
-      { label: "Dịch vụ hoàn thành", value: "0/0" },
-      { label: "Hiệu suất hiện tại", value: "0%" },
-    ],
-  },
-  {
-    title: "KHÁC",
-    dotColor: "#1677ff",
-    rows: [
-      { label: "Số lượt khám", value: "0" },
-      { label: "Hồ sơ cận lâm sàng", value: "0" },
-      { label: "Hồ sơ bình quân ngày", value: "0" },
-    ],
-  },
-];
-
-const monthlyFinance = [
-  { month: "Tháng 1", value: 0, color: "#e2e8f0" },
-  { month: "Tháng 2", value: 0, color: "#e2e8f0" },
-  { month: "Tháng 3", value: 0, color: "#e2e8f0" },
-  { month: "Tháng 4", value: 0, color: "#e2e8f0" },
-  { month: "Tháng 5", value: 0, color: "#e2e8f0" },
-  { month: "Tháng 6", value: 0, color: "#e2e8f0" },
-  { month: "Tháng 7", value: 26180000, color: "#ff7a45" },
-  { month: "Tháng 8", value: 110875000, color: "#ff4d4f" },
-  { month: "Tháng 9", value: 38827972, color: "#eb2f96" },
-  { month: "Tháng 10", value: 33150000, color: "#722ed1" },
-  { month: "Tháng 11", value: 0, color: "#e2e8f0" },
-  { month: "Tháng 12", value: 0, color: "#e2e8f0" },
-];
-
-const MAX_FINANCE = 120000000;
+const statCards = dashboardService.getDashboardStats();
+const monthlyFinance = dashboardService.getMonthlyFinance();
+const MAX_FINANCE = dashboardService.getMaxFinance();
 
 const SCREEN_META: Record<string, { title: string; breadcrumb?: string }> = {
   home: { title: "Trang chủ" },
@@ -130,14 +83,7 @@ export function AdminPage() {
       return <CustomerInfoPage />;
     }
     if (key === "customer-records") {
-
-      return (
-        <Card bordered={false}>
-          <div className="py-12 text-center text-slate-400">
-            Chức năng Hồ sơ khách hàng đang được phát triển
-          </div>
-        </Card>
-      );
+      return <CustomerRecordsPage />;
     }
     return (
       <>

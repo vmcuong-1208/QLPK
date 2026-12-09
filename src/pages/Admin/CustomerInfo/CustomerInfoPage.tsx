@@ -28,8 +28,13 @@ import {
   type CustomerRecord,
   useCustomerStore,
 } from "@/features/customers/store/customerStore";
-import { AddRecordDrawer } from "./AddRecordDrawer";
-import { CustomerFormDrawer } from "./CustomerFormDrawer";
+import { ColumnFilterPopover } from "@/components/table/ColumnFilterPopover";
+import {
+  type ColumnFilterState,
+  matchesColumnFilter,
+} from "@/components/table/columnFilter.utils";
+import { AddRecordDrawer } from "./components/AddRecordDrawer";
+import { CustomerFormDrawer } from "./components/CustomerFormDrawer";
 import "./CustomerInfoPage.scss";
 
 const { RangePicker } = DatePicker;
@@ -62,6 +67,12 @@ export function CustomerInfoPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [recordDrawerOpen, setRecordDrawerOpen] = useState(false);
   const [lastSavedCustomerName, setLastSavedCustomerName] = useState("");
+  const [colFilters, setColFilters] = useState<
+    Record<string, ColumnFilterState>
+  >({});
+
+  const setColFilter = (key: string, next: ColumnFilterState) =>
+    setColFilters((prev) => ({ ...prev, [key]: next }));
 
   const filteredCustomers = customers.filter((item) => {
     const keyword = searchText.trim().toLowerCase();
@@ -84,7 +95,17 @@ export function CustomerInfoPage() {
         !regDate.isAfter(dateRange[1], "day");
     }
 
-    return matchesSearch && matchesDate;
+    const matchesColFilters =
+      matchesColumnFilter(item.gender, colFilters.gender) &&
+      matchesColumnFilter(item.dob, colFilters.dob) &&
+      matchesColumnFilter(
+        item.phone?.replace(/^\+84\s*/, ""),
+        colFilters.phone,
+      ) &&
+      matchesColumnFilter(item.age, colFilters.age) &&
+      matchesColumnFilter(item.email, colFilters.email);
+
+    return matchesSearch && matchesDate && matchesColFilters;
   });
 
   const columns: ColumnsType<CustomerRecord> = [
@@ -113,14 +134,17 @@ export function CustomerInfoPage() {
       ),
     },
     {
-      title: "Giới tính",
+      title: (
+        <ColumnFilterPopover
+          title="Giới tính"
+          values={customers.map((c) => c.gender)}
+          value={colFilters.gender}
+          onChange={(next) => setColFilter("gender", next)}
+        />
+      ),
       dataIndex: "gender",
       key: "gender",
-      width: 100,
-      filters: [
-        { text: "Nam", value: "Nam" },
-        { text: "Nữ", value: "Nữ" },
-      ],
+      width: 110,
       render: (gender: string) =>
         gender ? (
           <Tag color="blue" className="!rounded-full !px-2.5 !m-0">
@@ -128,22 +152,64 @@ export function CustomerInfoPage() {
           </Tag>
         ) : null,
     },
-    { title: "Ngày sinh", dataIndex: "dob", key: "dob", width: 120, filters: [] },
     {
-      title: "Điện thoại",
+      title: (
+        <ColumnFilterPopover
+          title="Ngày sinh"
+          values={customers.map((c) => c.dob)}
+          value={colFilters.dob}
+          onChange={(next) => setColFilter("dob", next)}
+        />
+      ),
+      dataIndex: "dob",
+      key: "dob",
+      width: 120,
+    },
+    {
+      title: (
+        <ColumnFilterPopover
+          title="Điện thoại"
+          values={customers.map((c) => c.phone?.replace(/^\+84\s*/, ""))}
+          value={colFilters.phone}
+          onChange={(next) => setColFilter("phone", next)}
+        />
+      ),
       dataIndex: "phone",
       key: "phone",
       width: 135,
-      filters: [],
       render: (phone: string) => (
         <span className="whitespace-nowrap">
           {phone ? phone.replace(/^\+84\s*/, "") : ""}
         </span>
       ),
     },
-    { title: "Tuổi", dataIndex: "age", key: "age", width: 80, filters: [] },
+    {
+      title: (
+        <ColumnFilterPopover
+          title="Tuổi"
+          values={customers.map((c) => String(c.age ?? ""))}
+          value={colFilters.age}
+          onChange={(next) => setColFilter("age", next)}
+        />
+      ),
+      dataIndex: "age",
+      key: "age",
+      width: 90,
+    },
     { title: "Địa chỉ", dataIndex: "address", key: "address", width: 220 },
-    { title: "Email", dataIndex: "email", key: "email", width: 180, filters: [] },
+    {
+      title: (
+        <ColumnFilterPopover
+          title="Email"
+          values={customers.map((c) => c.email)}
+          value={colFilters.email}
+          onChange={(next) => setColFilter("email", next)}
+        />
+      ),
+      dataIndex: "email",
+      key: "email",
+      width: 180,
+    },
     { title: "Đăng ký", dataIndex: "registeredAt", key: "registeredAt", width: 110 },
     { title: "", key: "spacer" },
     {

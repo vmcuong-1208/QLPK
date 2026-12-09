@@ -4,10 +4,26 @@ export const API_BASE_URL =
 export const ENDPOINTS = {
   AUTH: {
     LOGIN: "/auth/login",
+    LOGOUT: "/auth/logout",
     PROFILE: "/auth/profile",
   },
   USERS: {
     LIST: "/users",
     DETAIL: (id: number | string) => `/users/${id}`,
+  },
+  CUSTOMERS: {
+    LIST: "/customers",
+    DETAIL: (id: number | string) => `/customers/${id}`,
+    CATALOGS: "/customers/catalogs",
+  },
+  ICD: {
+    LIST: "/icd",
+  },
+  PATHOLOGIES: {
+    LIST: "/pathologies",
+  },
+  DASHBOARD: {
+    STATS: "/dashboard/stats",
+    MONTHLY_FINANCE: "/dashboard/monthly-finance",
   },
 } as const;

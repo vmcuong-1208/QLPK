@@ -32,6 +32,7 @@ import {
   type CustomerRecord,
   useCustomerStore,
 } from "@/features/customers/store/customerStore";
+import { customerService } from "@/features/customers/services/customerService";
 import { AddPathologyModal } from "./AddPathologyModal";
 
 interface CustomerFormDrawerProps {
@@ -56,11 +57,9 @@ export function CustomerFormDrawer({
   ]);
   const [isUppercase, setIsUppercase] = useState(false);
   const [pathologyModalOpen, setPathologyModalOpen] = useState(false);
-  const [pathologyOptions, setPathologyOptions] = useState([
-    { label: "Tiểu đường", value: "diabetes" },
-    { label: "Cao huyết áp", value: "hypertension" },
-    { label: "Viêm họng", value: "pharyngitis" },
-  ]);
+  const [pathologyOptions, setPathologyOptions] = useState(() =>
+    customerService.getPathologyOptions(),
+  );
   const [uploadFiles, setUploadFiles] = useState<Record<string, UploadFile[]>>({
     bhytFront: [],
     bhytBack: [],
@@ -324,10 +323,10 @@ export function CustomerFormDrawer({
                                 }
                                 fullNameInputRef.current?.focus();
                               }}
-                              className={`text-xs font-semibold px-1 rounded cursor-pointer transition-colors ${
+                              className={`text-xs font-normal px-1 rounded cursor-pointer transition-colors ${
                                 isUppercase
                                   ? "text-blue-600 bg-blue-50"
-                                  : "text-slate-400 hover:text-slate-600"
+                                  : "text-slate-600 hover:text-slate-600"
                               }`}
                             >
                               Aa
@@ -446,13 +445,7 @@ export function CustomerFormDrawer({
                         <Select
                           allowClear
                           placeholder="Chọn quốc tịch"
-                          options={[
-                            { label: "Việt Nam", value: "Việt Nam" },
-                            { label: "Hoa Kỳ", value: "Hoa Kỳ" },
-                            { label: "Nhật Bản", value: "Nhật Bản" },
-                            { label: "Hàn Quốc", value: "Hàn Quốc" },
-                            { label: "Khác", value: "Khác" },
-                          ]}
+                          options={customerService.getNationalityOptions()}
                         />
                       </Form.Item>
                     </Col>
@@ -489,7 +482,7 @@ export function CustomerFormDrawer({
                       <div className="border border-slate-200 rounded-lg p-3 bg-white">
                         <div className="text-xs font-semibold text-slate-500 mb-2">CHIỀU CAO</div>
                         <Form.Item name="height" noStyle>
-                          <InputNumber className="!w-full" min={0} max={300} controls placeholder="---" suffix="cm" />
+                          <InputNumber className="w-full!" min={0} max={300} controls placeholder="---" suffix="cm" />
                         </Form.Item>
                         <div className="text-xs text-slate-400 mt-2">Bình thường: 150-185cm</div>
                       </div>
@@ -498,7 +491,7 @@ export function CustomerFormDrawer({
                       <div className="border border-slate-200 rounded-lg p-3 bg-white">
                         <div className="text-xs font-semibold text-slate-500 mb-2">CÂN NẶNG</div>
                         <Form.Item name="weight" noStyle>
-                          <InputNumber className="!w-full" min={0} max={500} controls placeholder="---" suffix="kg" />
+                          <InputNumber className="w-full!" min={0} max={500} controls placeholder="---" suffix="kg" />
                         </Form.Item>
                         <Tooltip
                           color="#fff"
@@ -655,10 +648,10 @@ export function CustomerFormDrawer({
                         <Input placeholder="Mã nhận diện" />
                       </Form.Item>
                       <Form.Item name="childrenCount" label="Số con">
-                        <InputNumber className="!w-full" min={0} precision={0} controls placeholder="Số con" />
+                        <InputNumber className="w-full!" min={0} precision={0} controls placeholder="Số con" />
                       </Form.Item>
                       <Form.Item name="taxCode" label="Mã số thuế">
-                        <InputNumber className="!w-full" min={0} precision={0} controls placeholder="Mã số thuế" />
+                        <InputNumber className="w-full!" min={0} precision={0} controls placeholder="Mã số thuế" />
                       </Form.Item>
                     </Col>
                     <Col xs={24} sm={12} xl={6}>
@@ -674,25 +667,14 @@ export function CustomerFormDrawer({
                               />
                             </Tooltip>
                           }
-                          options={[
-                            { label: "Kinh", value: "Kinh" },
-                            { label: "Tày", value: "Tày" },
-                            { label: "Thái", value: "Thái" },
-                            { label: "Hoa", value: "Hoa" },
-                            { label: "Khác", value: "Khác" },
-                          ]}
+                          options={customerService.getEthnicityOptions()}
                         />
                       </Form.Item>
                       <Form.Item name="occupation" label="Nghề nghiệp">
                         <Select
                           allowClear
                           placeholder="Chọn nghề nghiệp"
-                          options={[
-                            { label: "Nhân viên văn phòng", value: "office" },
-                            { label: "Kinh doanh", value: "business" },
-                            { label: "Sinh viên", value: "student" },
-                            { label: "Khác", value: "other" },
-                          ]}
+                          options={customerService.getOccupationOptions()}
                         />
                       </Form.Item>
                       <Form.Item name="workplace" label="Nơi làm việc">
@@ -707,12 +689,7 @@ export function CustomerFormDrawer({
                         <Select
                           allowClear
                           placeholder="Chọn trình độ"
-                          options={[
-                            { label: "THPT", value: "highschool" },
-                            { label: "Cao đẳng", value: "college" },
-                            { label: "Đại học", value: "university" },
-                            { label: "Sau đại học", value: "postgraduate" },
-                          ]}
+                          options={customerService.getEducationOptions()}
                         />
                       </Form.Item>
                     </Col>
@@ -746,7 +723,7 @@ export function CustomerFormDrawer({
                     </Col>
                     <Col xs={24} sm={12} xl={6}>
                       <Form.Item name="guardianCccd" label="CCCD">
-                        <InputNumber className="!w-full" min={0} precision={0} controls={false} placeholder="Số căn cước người giám hộ" />
+                        <InputNumber className="w-full!" min={0} precision={0} controls={false} placeholder="Số căn cước người giám hộ" />
                       </Form.Item>
                     </Col>
                     <Col xs={24} sm={12} xl={6}>

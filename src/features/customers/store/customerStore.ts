@@ -1,22 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { CustomerRecord } from "../types/customer.types";
 
-export interface CustomerRecord {
-  key: string;
-  patientCode?: string;
-  fullName: string;
-  gender: string;
-  dob: string;
-  phone: string;
-  age: number;
-  address: string;
-  email: string;
-  registeredAt: string;
-  avatarUrl?: string;
-  bhytFrontUrl?: string;
-  bhytBackUrl?: string;
-  extraFields?: Record<string, unknown>;
-}
+export type { CustomerRecord };
 
 interface CustomerState {
   customers: CustomerRecord[];
