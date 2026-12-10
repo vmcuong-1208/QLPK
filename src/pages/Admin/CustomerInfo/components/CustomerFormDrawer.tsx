@@ -206,12 +206,17 @@ export function CustomerFormDrawer({
     });
   };
 
+  const handleReset = () => {
+    form.resetFields();
+    syncFormOnOpen();
+  };
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "F5") {
         e.preventDefault();
-        form.resetFields();
+        handleReset();
       } else if (e.key === "F8") {
         e.preventDefault();
         handleSave();
@@ -237,7 +242,7 @@ export function CustomerFormDrawer({
             <Button
               shape="round"
               icon={<ReloadOutlined />}
-              onClick={() => form.resetFields()}
+              onClick={handleReset}
             >
               F5 - Làm mới
             </Button>

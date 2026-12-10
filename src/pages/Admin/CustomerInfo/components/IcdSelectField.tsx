@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  CloseOutlined,
   DeleteOutlined,
   EyeOutlined,
   ReloadOutlined,
@@ -66,6 +67,30 @@ export function IcdSelectField({ value = [], onChange }: IcdSelectFieldProps) {
         placeholder="Chọn ICD chính & phụ..."
         optionFilterProp="searchText"
         maxTagCount="responsive"
+        tagRender={({ label, value: tagValue, closable, onClose }) => {
+          const isPrimary = tagValue === effectivePrimary;
+          return (
+            <span
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 mr-1 rounded border text-[11px] ${
+                isPrimary
+                  ? "border-blue-300 bg-blue-50 text-blue-600 font-medium"
+                  : "border-slate-200 bg-slate-100 text-slate-700"
+              }`}
+            >
+              <span>{label}</span>
+              {closable && (
+                <CloseOutlined
+                  onClick={onClose}
+                  className="text-[10px] text-slate-400 hover:text-slate-600 cursor-pointer"
+                />
+              )}
+            </span>
+          );
+        }}
         suffixIcon={
           <Tooltip title="Làm mới">
             <ReloadOutlined
@@ -74,6 +99,7 @@ export function IcdSelectField({ value = [], onChange }: IcdSelectFieldProps) {
             />
           </Tooltip>
         }
+        
         popupRender={(menu) => (
           <div>
             <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 uppercase border-b border-slate-100">
@@ -149,7 +175,8 @@ export function IcdSelectField({ value = [], onChange }: IcdSelectFieldProps) {
         content={
           <div className="w-[360px]">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <span className="font-semibold text-slate-700 text-xs uppercase">
+              <span className="font-semibold text-slate-700 text-xs uppercase flex items-center gap-1.5">
+                <EyeOutlined className="text-blue-600" />
                 ICD ĐÃ CHỌN ({selectedItems.length})
               </span>
               {selectedItems.length > 0 && (
@@ -238,8 +265,12 @@ export function IcdSelectField({ value = [], onChange }: IcdSelectFieldProps) {
           </div>
         }
       >
-        <Badge count={value.length} size="small" offset={[-2, 2]}>
-          <Button type="primary" icon={<EyeOutlined />} />
+        <Badge count={value.length} size="small" color="#1677ff" offset={[-2, 2]}>
+          <Button
+            type="primary"
+            icon={<EyeOutlined />}
+            className="bg-blue-700! hover:bg-blue-800! border-blue-700!"
+          />
         </Badge>
       </Popover>
     </div>

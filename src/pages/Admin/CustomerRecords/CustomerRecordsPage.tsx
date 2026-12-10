@@ -30,6 +30,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useRecordStore } from "@/features/customers/store/recordStore";
 import type { MedicalRecord } from "@/features/customers/types/record.types";
 import { ColumnFilterPopover } from "@/components/table/ColumnFilterPopover";
+import { CustomerQuickModal } from "./components/CustomerQuickModal";
 import {
   type ColumnFilterState,
   matchesColumnFilter,
@@ -58,12 +59,14 @@ export function CustomerRecordsPage() {
   const [searchText, setSearchText] = useState("");
   const [dateRange, setDateRange] = useState<
     [dayjs.Dayjs | null, dayjs.Dayjs | null] | null
-  >(null);
+  >([dayjs(), dayjs()]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
   const [visibleColumns, setVisibleColumns] = useState<string[]>(
     RECORD_COLUMN_OPTIONS.map((c) => c.key),
   );
+  const [quickModalRecord, setQuickModalRecord] =
+    useState<MedicalRecord | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<MedicalRecord | null>(
     null,
@@ -150,13 +153,25 @@ export function CustomerRecordsPage() {
       key: "customerName",
       width: 180,
       render: (name: string, record: MedicalRecord) => (
-        <div className="min-w-0">
-          <div className="font-semibold text-slate-800 text-sm leading-tight truncate">
-            {name}
+        <div className="flex items-center justify-between gap-2 group">
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-slate-800 text-sm leading-tight truncate">
+              {name}
+            </div>
+            <div className="text-xs text-slate-400 truncate">
+              {record.patientCode}
+            </div>
           </div>
-          <div className="text-xs text-slate-400 truncate">
-            {record.patientCode}
-          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setQuickModalRecord(record);
+            }}
+            className="w-7 h-7 rounded-md border border-blue-200 bg-white hover:bg-blue-50 text-slate-600 hover:text-blue-600 flex items-center justify-center shrink-0 opacity-0 group-hover:opacity-100 [.ant-table-row:hover_&]:opacity-100 transition-opacity cursor-pointer"
+          >
+            <EditOutlined className="text-xs" />
+          </button>
         </div>
       ),
     },
@@ -443,7 +458,13 @@ export function CustomerRecordsPage() {
           <Button
             shape="round"
             icon={<ReloadOutlined />}
-            onClick={() => message.info("Đã làm mới danh sách hồ sơ")}
+            style={{ borderColor: "#91caff", color: "#1677ff" }}
+            onClick={() => {
+              setSearchText("");
+              setDateRange([dayjs(), dayjs()]);
+              setColFilters({});
+              setCurrentPage(1);
+            }}
           >
             Làm mới
           </Button>
@@ -512,6 +533,12 @@ export function CustomerRecordsPage() {
           setEditingRecord(null);
           setDrawerOpen(false);
         }}
+      />
+
+      <CustomerQuickModal
+        open={Boolean(quickModalRecord)}
+        record={quickModalRecord}
+        onClose={() => setQuickModalRecord(null)}
       />
     </div>
   );

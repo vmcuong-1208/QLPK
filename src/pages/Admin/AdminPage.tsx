@@ -213,14 +213,16 @@ export function AdminPage() {
       </div>
 
       <div className="admin-layout__header-right shrink-0">
-        <Button
-          shape="round"
-          icon={<ReloadOutlined />}
-          style={{ borderColor: "#91caff", color: "#1677ff" }}
-          onClick={() => message.info("Đã làm mới dữ liệu")}
-        >
-          Làm mới
-        </Button>
+        {key !== "customer-records" && (
+          <Button
+            shape="round"
+            icon={<ReloadOutlined />}
+            style={{ borderColor: "#91caff", color: "#1677ff" }}
+            onClick={() => message.info("Đã làm mới dữ liệu")}
+          >
+            Làm mới
+          </Button>
+        )}
       </div>
     </Header>
   );

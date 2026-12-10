@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import dayjs from "dayjs";
 import {
   CalendarOutlined,
+  CheckOutlined,
   CloseOutlined,
+  DeleteOutlined,
   EnvironmentOutlined,
   EyeOutlined,
   PhoneOutlined,
@@ -19,8 +21,10 @@ import {
   Collapse,
   DatePicker,
   Drawer,
+  Empty,
   Form,
   Input,
+  InputNumber,
   Popover,
   Row,
   Select,
@@ -34,12 +38,25 @@ import { useRecordStore } from "@/features/customers/store/recordStore";
 import { customerService } from "@/features/customers/services/customerService";
 import type { MedicalRecord } from "@/features/customers/types/record.types";
 import { IcdSelectField } from "./IcdSelectField";
+import {
+  CATEGORY_TYPE_CONFIG,
+  type CatalogServiceItem,
+  SERVICE_CATALOG,
+  type ServiceCategoryType,
+} from "@/features/customers/mocks/serviceCatalog.mock";
+import {
+  CLINIC_DEPARTMENTS,
+  CLINIC_RECEIVERS,
+  CLINIC_SALES_STAFF,
+  CLINIC_SENDERS,
+} from "@/features/customers/mocks/clinicStaff.mock";
 
 interface ServiceItem {
   key: string;
   code: string;
   name: string;
-  technician: string;
+  groupName?: string;
+  technician?: string;
   price: number;
   surcharge: number;
   vat: number;
@@ -82,6 +99,11 @@ export function AddRecordDrawer({
 }: AddRecordDrawerProps) {
   const [form] = Form.useForm();
   const [services, setServices] = useState<ServiceItem[]>([]);
+  const [serviceKeyword, setServiceKeyword] = useState("");
+  const [serviceType, setServiceType] = useState<ServiceCategoryType>("package");
+  const [selectedCategory, setSelectedCategory] = useState<string | undefined>(
+    undefined,
+  );
   const [visibleServiceCols, setVisibleServiceCols] = useState<string[]>(
     SERVICE_COLUMN_OPTIONS.map((c) => c.key),
   );
@@ -96,8 +118,9 @@ export function AddRecordDrawer({
     ).toUpperCase();
   };
 
-  useEffect(() => {
-    if (!open) return;
+  const syncRecordFormOnOpen = () => {
+    form.resetFields();
+    setServices([]);
     if (editingRecord) {
       form.setFieldsValue({
         customer: editingRecord.customerName,
@@ -106,17 +129,20 @@ export function AddRecordDrawer({
           : dayjs(),
         receiver: editingRecord.receiver || undefined,
         salesStaff: editingRecord.salesStaff || undefined,
+        technician: editingRecord.technician || undefined,
         department: editingRecord.department || undefined,
         sender: editingRecord.sender || undefined,
         symptoms: editingRecord.symptoms || undefined,
+        icdCodes: editingRecord.icdCodes || [],
       });
+      setServices(editingRecord.services || []);
     } else {
       form.setFieldsValue({
         customer: customerName || undefined,
         registeredDate: dayjs(),
       });
     }
-  }, [open, customerName, editingRecord, form]);
+  };
 
   const handleClose = () => {
     form.resetFields();
@@ -150,17 +176,22 @@ export function AddRecordDrawer({
           (matchedCustomer ? `PT${matchedCustomer.key.slice(-8)}` : ""),
         sender: values.sender || "",
         salesStaff: values.salesStaff || "",
+        technician: values.technician || "",
         appointmentTime: editingRecord?.appointmentTime || "",
         symptoms: values.symptoms || "",
+        icdCodes: values.icdCodes || [],
         paymentStatus: withPayment
           ? "paid"
-          : editingRecord?.paymentStatus || "none",
+          : editingRecord?.paymentStatus === "paid"
+            ? "paid"
+            : services.length > 0
+              ? "unpaid"
+              : "none",
         receiver: values.receiver || "",
         department: values.department || "",
         creator: editingRecord?.creator || "Admin",
-        serviceCount: editingRecord
-          ? editingRecord.serviceCount
-          : services.length,
+        serviceCount: services.length,
+        services,
       };
 
       if (editingRecord) {
@@ -183,11 +214,7 @@ export function AddRecordDrawer({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "F5") {
         e.preventDefault();
-        form.resetFields();
-        form.setFieldsValue({
-          customer: customerName || undefined,
-          registeredDate: dayjs(),
-        });
+        syncRecordFormOnOpen();
       } else if (e.key === "F9") {
         e.preventDefault();
         handleSave(true);
@@ -198,28 +225,195 @@ export function AddRecordDrawer({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, customerName]);
+  }, [open, customerName, editingRecord]);
+
+  const calcServiceTotal = (
+    price: number,
+    surcharge: number,
+    vat: number,
+    quantity: number,
+  ) => {
+    const subtotal = price * quantity + surcharge;
+    return Math.round(subtotal * (1 + vat / 100));
+  };
+
+  const filteredCatalog = selectedCategory
+    ? SERVICE_CATALOG.filter((item) => {
+        const matchType = item.categoryType === serviceType;
+        const matchCategory = item.categoryValue === selectedCategory;
+        const kw = serviceKeyword.trim().toLowerCase();
+        const matchKw =
+          !kw ||
+          item.name.toLowerCase().includes(kw) ||
+          item.code.toLowerCase().includes(kw);
+        return matchType && matchCategory && matchKw;
+      })
+    : [];
+
+  const toggleService = (item: CatalogServiceItem) => {
+    setServices((prev) => {
+      const exists = prev.some((s) => s.code === item.code);
+      if (exists) {
+        return prev.filter((s) => s.code !== item.code);
+      }
+      return [
+        ...prev,
+        {
+          key: item.code,
+          code: item.code,
+          name: item.name,
+          groupName: item.groupName,
+          technician: undefined,
+          price: item.price,
+          surcharge: 0,
+          vat: 0,
+          quantity: 1,
+          total: calcServiceTotal(item.price, 0, 0, 1),
+        },
+      ];
+    });
+  };
+
+  const updateServiceField = (
+    key: string,
+    field: "technician" | "surcharge" | "vat" | "quantity",
+    value: string | number | undefined,
+  ) => {
+    setServices((prev) =>
+      prev.map((s) => {
+        if (s.key !== key) return s;
+        const updated = { ...s, [field]: value };
+        updated.total = calcServiceTotal(
+          updated.price,
+          Number(updated.surcharge) || 0,
+          Number(updated.vat) || 0,
+          Number(updated.quantity) || 1,
+        );
+        return updated;
+      }),
+    );
+  };
 
   const serviceColumns: ColumnsType<ServiceItem> = [
-    { title: "Mã ND", dataIndex: "code", key: "code", width: 90 },
-    { title: "Tên DV", dataIndex: "name", key: "name", width: 180 },
+    {
+      title: "Mã ND",
+      dataIndex: "code",
+      key: "code",
+      width: 60,
+      align: "center" as const,
+    },
+    {
+      title: "Tên DV",
+      dataIndex: "name",
+      key: "name",
+      width: services.length === 0 ? 150 : undefined,
+      align: "center" as const,
+      render: (name: string, record: ServiceItem) => (
+        <div className="leading-tight text-left">
+          <div title={name} className="font-normal text-slate-800">
+            {name}
+          </div>
+          {record.groupName && (
+            <div className="text-[11px] text-gray-400 font-medium">
+              • {record.groupName}
+            </div>
+          )}
+        </div>
+      ),
+    },
     {
       title: "Kỹ thuật viên",
       dataIndex: "technician",
       key: "technician",
-      width: 130,
+      width: 250,
+      align: "center" as const,
+      render: (val: string | undefined, record: ServiceItem) => (
+        <Select
+          size="small"
+          allowClear
+          showSearch
+          placeholder="Kỹ thuật viên"
+          className="w-full"
+          value={val}
+          onChange={(v) => updateServiceField(record.key, "technician", v)}
+          options={customerService.getTechnicianOptions()}
+        />
+      ),
     },
-    { title: "Đơn giá", dataIndex: "price", key: "price", width: 100 },
-    { title: "Phụ thu", dataIndex: "surcharge", key: "surcharge", width: 90 },
-    { title: "VAT (%)", dataIndex: "vat", key: "vat", width: 80 },
-    { title: "Số lượng", dataIndex: "quantity", key: "quantity", width: 90 },
+    {
+      title: "Đơn giá",
+      dataIndex: "price",
+      key: "price",
+      width: services.length > 0 ? 150 : 100,
+      align: "center" as const,
+      render: (val: number) => (
+        <div className="text-right whitespace-nowrap">
+          {val.toLocaleString("en-US")}
+        </div>
+      ),
+    },
+    {
+      title: "Phụ thu",
+      dataIndex: "surcharge",
+      key: "surcharge",
+      width: 150,
+      align: "center" as const,
+      render: (val: number, record: ServiceItem) => (
+        <InputNumber
+          size="small"
+          min={0}
+          className="w-full"
+          value={val}
+          onChange={(v) => updateServiceField(record.key, "surcharge", v ?? 0)}
+        />
+      ),
+    },
+    {
+      title: "VAT (%)",
+      dataIndex: "vat",
+      key: "vat",
+      width: 150,
+      align: "center" as const,
+      render: (val: number, record: ServiceItem) => (
+        <InputNumber
+          size="small"
+          min={0}
+          max={100}
+          className="w-full"
+          value={val}
+          onChange={(v) => updateServiceField(record.key, "vat", v ?? 0)}
+        />
+      ),
+    },
+    {
+      title: "Số lượng",
+      dataIndex: "quantity",
+      key: "quantity",
+      width: 150,
+      align: "center" as const,
+      render: (val: number, record: ServiceItem) => (
+        <InputNumber
+          size="small"
+          min={1}
+          className="w-full"
+          value={val}
+          onChange={(v) => updateServiceField(record.key, "quantity", v ?? 1)}
+        />
+      ),
+    },
     { title: "", key: "spacer" },
     {
       title: "Thành tiền",
       dataIndex: "total",
       key: "total",
-      width: 110,
+      width: services.length > 0 ? 150 : 110,
+      align: "center" as const,
       fixed: "right" as const,
+      render: (val: number) => (
+        <div className="text-right whitespace-nowrap font-semibold text-slate-800">
+          {val.toLocaleString("en-US")}
+        </div>
+      ),
     },
     {
       title: (
@@ -265,11 +459,22 @@ export function AddRecordDrawer({
       align: "center" as const,
       fixed: "right" as const,
       width: 80,
+      render: (_: unknown, record: ServiceItem) => (
+        <Button
+          type="text"
+          size="small"
+          danger
+          icon={<DeleteOutlined />}
+          onClick={() =>
+            setServices((prev) => prev.filter((s) => s.key !== record.key))
+          }
+        />
+      ),
     },
   ].filter(
     (col) =>
       col.key === "cancel" ||
-      col.key === "spacer" ||
+      (col.key === "spacer" && services.length === 0) ||
       visibleServiceCols.includes(col.key as string),
   );
 
@@ -300,18 +505,15 @@ export function AddRecordDrawer({
       width="100%"
       open={open}
       onClose={handleClose}
+      afterOpenChange={(isOpen) => {
+        if (isOpen) syncRecordFormOnOpen();
+      }}
       extra={
         <div className="flex flex-wrap items-center gap-2">
           <Button
             shape="round"
             icon={<ReloadOutlined />}
-            onClick={() => {
-              form.resetFields();
-              form.setFieldsValue({
-                customer: customerName || undefined,
-                registeredDate: dayjs(),
-              });
-            }}
+            onClick={syncRecordFormOnOpen}
           >
             F5 - Làm mới
           </Button>
@@ -348,29 +550,81 @@ export function AddRecordDrawer({
           <div className="w-[340px] min-w-[340px] shrink-0 border-r border-slate-200 pr-4 flex flex-col gap-3">
             <Input
               placeholder="Nhập từ khóa cần tìm"
-              suffix={<ReloadOutlined className="text-slate-400 cursor-pointer" />}
+              value={serviceKeyword}
+              onChange={(e) => setServiceKeyword(e.target.value)}
+              suffix={
+                <ReloadOutlined
+                  className="text-slate-400 cursor-pointer hover:text-blue-500"
+                  onClick={() => setServiceKeyword("")}
+                />
+              }
             />
             <div className="flex gap-2">
               <Select
-                className="w-[31.25] shrink-0"
-                defaultValue="package"
+                className="w-[128px] shrink-0"
+                popupMatchSelectWidth={false}
+                value={serviceType}
+                onChange={(val: ServiceCategoryType) => {
+                  setServiceType(val);
+                  setSelectedCategory(undefined);
+                }}
                 options={[
                   { label: "Gói dịch vụ", value: "package" },
                   { label: "Nhóm dịch vụ", value: "group" },
-                  { label: "Định hướng", value: "direction" },
-                  { label: "Liệu trình", value: "treatment" },
+                  { label: "Định hướng", value: "orientation" },
+                  { label: "Liệu trình", value: "regimen" },
                 ]}
               />
               <Select
                 className="flex-1 min-w-0"
                 allowClear
-                placeholder="Chọn gói dịch vụ"
-                suffixIcon={<ReloadOutlined className="text-slate-400" />}
-                options={customerService.getServicePackageOptions()}
+                value={selectedCategory}
+                onChange={(val) => setSelectedCategory(val)}
+                placeholder={CATEGORY_TYPE_CONFIG[serviceType].placeholder}
+                suffixIcon={
+                  <ReloadOutlined
+                    className="text-slate-400 cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedCategory(undefined);
+                    }}
+                  />
+                }
+                notFoundContent={
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="Trống"
+                  />
+                }
+                options={CATEGORY_TYPE_CONFIG[serviceType].options}
               />
             </div>
             <div className="flex items-center justify-end gap-2">
-              <Button type="primary" shape="round" size="small">
+              <Button
+                type="primary"
+                shape="round"
+                size="small"
+                onClick={() => {
+                  setServices((prev) => {
+                    const existingCodes = new Set(prev.map((s) => s.code));
+                    const additions: ServiceItem[] = filteredCatalog
+                      .filter((item) => !existingCodes.has(item.code))
+                      .map((item) => ({
+                        key: item.code,
+                        code: item.code,
+                        name: item.name,
+                        groupName: item.groupName,
+                        technician: undefined,
+                        price: item.price,
+                        surcharge: 0,
+                        vat: 0,
+                        quantity: 1,
+                        total: calcServiceTotal(item.price, 0, 0, 1),
+                      }));
+                    return [...prev, ...additions];
+                  });
+                }}
+              >
                 Chọn tất cả
               </Button>
               <Button
@@ -382,6 +636,58 @@ export function AddRecordDrawer({
                 Hủy chọn
               </Button>
             </div>
+
+            {/* Danh sách thẻ dịch vụ cuộn dọc */}
+            {selectedCategory && (
+              <div className="flex-1 overflow-y-auto flex flex-col gap-1.5 pr-1 mt-1">
+                {filteredCatalog.length === 0 ? (
+                  <div className="py-10">
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="Trống"
+                    />
+                  </div>
+                ) : (
+                  filteredCatalog.map((item) => {
+                    const isSelected = services.some((s) => s.code === item.code);
+                    return (
+                      <div
+                        key={item.code}
+                        onClick={() => toggleService(item)}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                          isSelected
+                            ? "bg-blue-50 border-blue-400"
+                            : "bg-white border-slate-200 hover:border-blue-300"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[12.5px] font-medium text-slate-800 leading-tight">
+                            {item.name}
+                          </div>
+                          <div className="text-[11px] text-slate-400 leading-tight truncate">
+                            Mã: {item.code} • {item.groupName}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[13px] font-semibold text-slate-700">
+                            {item.price.toLocaleString("en-US")}
+                          </span>
+                          {isSelected ? (
+                            <span className="w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center text-[11px]">
+                              <CheckOutlined />
+                            </span>
+                          ) : (
+                            <span className="w-5 h-5 flex items-center justify-center text-slate-500 text-sm">
+                              <PlusOutlined />
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
           </div>
 
           {/* Cột phải: Thông tin hồ sơ + Bảng dịch vụ + Collapse */}
@@ -404,6 +710,7 @@ export function AddRecordDrawer({
                           <Select
                             showSearch
                             allowClear
+                            disabled={Boolean(editingRecord)}
                             placeholder="Chọn khách hàng"
                             optionFilterProp="searchText"
                             styles={{ popup: { root: { minWidth: 360 } } }}
@@ -480,6 +787,7 @@ export function AddRecordDrawer({
                       <DatePicker
                         className="w-full"
                         format="DD/MM/YYYY"
+                        disabled={Boolean(editingRecord)}
                         placeholder="Ngày đăng ký"
                       />
                     </Form.Item>
@@ -502,15 +810,50 @@ export function AddRecordDrawer({
                     >
                       <Select
                         allowClear
-                        placeholder="Chọn người tiếp nhận"
-                        options={customerService.getReceiverOptions()}
+                        showSearch
+                        optionFilterProp="label"
+                        optionLabelProp="label"
+                        placeholder="Người tiếp nhận"
+                        suffixIcon={<ReloadOutlined className="text-slate-400" />}
+                        options={CLINIC_RECEIVERS.map((r) => ({
+                          label: r.name,
+                          value: r.name,
+                          department: r.department,
+                        }))}
+                        optionRender={(option) => (
+                          <div className="leading-tight py-0.5">
+                            <div className="text-[13px] font-medium text-slate-800">
+                              {option.data.label}
+                            </div>
+                            {option.data.department && (
+                              <div className="text-[11px] text-slate-400">
+                                Khoa: {option.data.department}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        onChange={(val) => {
+                          if (!val) return;
+                          const matched = CLINIC_RECEIVERS.find(
+                            (r) => r.name === val,
+                          );
+                          if (
+                            matched?.department &&
+                            !form.getFieldValue("department")
+                          ) {
+                            form.setFieldValue("department", matched.department);
+                          }
+                        }}
                       />
                     </Form.Item>
                     <Form.Item name="salesStaff" label="NV kinh doanh">
                       <Select
                         allowClear
+                        showSearch
+                        optionFilterProp="label"
                         placeholder="NV kinh doanh"
-                        options={customerService.getSalesStaffOptions()}
+                        suffixIcon={<ReloadOutlined className="text-slate-400" />}
+                        options={CLINIC_SALES_STAFF}
                       />
                     </Form.Item>
                   </Col>
@@ -525,15 +868,63 @@ export function AddRecordDrawer({
                     >
                       <Select
                         allowClear
-                        placeholder="Chọn khoa tiếp nhận"
-                        options={customerService.getDepartmentOptions()}
+                        showSearch
+                        optionFilterProp="label"
+                        placeholder="Khoa tiếp nhận"
+                        suffixIcon={<ReloadOutlined className="text-slate-400" />}
+                        options={CLINIC_DEPARTMENTS}
                       />
                     </Form.Item>
                     <Form.Item name="sender" label="Người gửi">
                       <Select
                         allowClear
+                        showSearch
+                        optionFilterProp="searchText"
+                        optionLabelProp="label"
                         placeholder="Chọn người gửi"
-                        options={customerService.getSenderOptions()}
+                        styles={{ popup: { root: { minWidth: 320 } } }}
+                        suffixIcon={<ReloadOutlined className="text-slate-400" />}
+                        options={CLINIC_SENDERS.map((s) => ({
+                          value: s.name,
+                          label: s.name,
+                          searchText: `${s.name} ${s.phone || ""} ${s.organization || ""}`,
+                          sender: s,
+                        }))}
+                        optionRender={(option) => {
+                          const s = option.data.sender as (typeof CLINIC_SENDERS)[number];
+                          return (
+                            <div className="flex items-start gap-2 py-0.5">
+                              <Avatar
+                                size={30}
+                                className="shrink-0 bg-slate-400! text-white! font-semibold text-[11px] mt-0.5"
+                              >
+                                {getInitials(s.name)}
+                              </Avatar>
+                              <div className="min-w-0 flex-1">
+                                <div className="font-semibold text-slate-800 text-[12.5px] leading-tight">
+                                  {s.name}
+                                </div>
+                                <div className="flex flex-nowrap items-center gap-1 mt-0.5">
+                                  {s.phone && (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0 rounded-full border border-blue-400 text-blue-600 text-[10.5px] bg-white whitespace-nowrap shrink-0">
+                                      <PhoneOutlined className="text-[9px]" />
+                                      <span>{s.phone}</span>
+                                    </span>
+                                  )}
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0 rounded-full border border-blue-200 bg-blue-50 text-blue-600 text-[10.5px] whitespace-nowrap truncate">
+                                    <span>{s.department}</span>
+                                  </span>
+                                </div>
+                                {s.organization && (
+                                  <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5 leading-tight">
+                                    <EnvironmentOutlined className="text-[10px]" />
+                                    <span className="truncate">{s.organization}</span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }}
                       />
                     </Form.Item>
                   </Col>
