@@ -39,7 +39,11 @@ interface CustomerFormDrawerProps {
   open: boolean;
   editingCustomer: CustomerRecord | null;
   onClose: () => void;
-  onSaved: (record: CustomerRecord, isEdit: boolean) => void;
+  onSaved: (
+    record: CustomerRecord,
+    isEdit: boolean,
+    createRecordAfterSave: boolean,
+  ) => void;
 }
 
 export function CustomerFormDrawer({
@@ -49,6 +53,7 @@ export function CustomerFormDrawer({
   onSaved,
 }: CustomerFormDrawerProps) {
   const customers = useCustomerStore((state) => state.customers);
+  const [createRecordAfterSave, setCreateRecordAfterSave] = useState(true);
   const [form] = Form.useForm();
   const fullNameInputRef = useRef<InputRef>(null);
 
@@ -201,7 +206,7 @@ export function CustomerFormDrawer({
         },
       };
 
-      onSaved(recordData, Boolean(editingCustomer));
+      onSaved(recordData, Boolean(editingCustomer), createRecordAfterSave);
       handleClose();
     });
   };
@@ -293,7 +298,11 @@ export function CustomerFormDrawer({
                   </span>
                 ),
                 extra: (
-                  <Checkbox defaultChecked onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    checked={createRecordAfterSave}
+                    onChange={(e) => setCreateRecordAfterSave(e.target.checked)}
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     Thêm hồ sơ
                   </Checkbox>
                 ),

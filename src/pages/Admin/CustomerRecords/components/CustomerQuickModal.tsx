@@ -9,18 +9,17 @@ import {
   SaveOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { Button, DatePicker, Form, Input, Modal, Select, message } from "antd";
+import { Button, DatePicker, Form, Input, Modal, Select } from "antd";
 import { useCustomerStore } from "@/features/customers/store/customerStore";
 import { useRecordStore } from "@/features/customers/store/recordStore";
 import { customerService } from "@/features/customers/services/customerService";
-import type { CustomerRecord } from "@/features/customers/types/customer.types";
 import type { MedicalRecord } from "@/features/customers/types/record.types";
 
 interface CustomerQuickModalProps {
   open: boolean;
   record: MedicalRecord | null;
   onClose: () => void;
-  onOpenFullForm?: (customer: CustomerRecord) => void;
+  onOpenFullForm?: (record: MedicalRecord) => void;
 }
 
 export function CustomerQuickModal({
@@ -30,6 +29,7 @@ export function CustomerQuickModal({
   onOpenFullForm,
 }: CustomerQuickModalProps) {
   const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
   const { customers, updateCustomer } = useCustomerStore();
   const { records, updateRecord } = useRecordStore();
@@ -72,6 +72,7 @@ export function CustomerQuickModal({
 
   const handleSave = () => {
     form.validateFields().then((values) => {
+      setSaving(true);
       const dobStr = values.dob ? values.dob.format("DD/MM/YYYY") : "";
       const newName = (values.fullName || "").trim();
 
@@ -100,8 +101,10 @@ export function CustomerQuickModal({
           });
       }
 
-      message.success("Cập nhật thông tin khách hàng thành công!");
-      setIsEditing(false);
+      setTimeout(() => {
+        setSaving(false);
+        handleClose();
+      }, 300);
     });
   };
 
@@ -113,7 +116,7 @@ export function CustomerQuickModal({
       closable={false}
       centered
       width={450}
-      className="[&_.ant-modal-content]:p-0! [&_.ant-modal-content]:rounded-3xl! [&_.ant-modal-content]:overflow-hidden"
+      className="[&_.ant-modal-container]:!p-0 [&_.ant-modal-container]:!rounded-3xl [&_.ant-modal-container]:overflow-hidden [&_.ant-modal-content]:!p-0 [&_.ant-modal-content]:!rounded-3xl [&_.ant-modal-content]:overflow-hidden"
       styles={{
         body: { padding: 0 },
       }}
@@ -153,15 +156,18 @@ export function CustomerQuickModal({
         </div>
 
         {/* Thân Modal */}
-        <div className="pt-14 pb-6 px-6">
+        <div
+          key={isEditing ? "edit" : "view"}
+          className="pt-14 pb-6 px-6 animate-quick-fade-zoom"
+        >
           {!isEditing ? (
             <div className="flex flex-col gap-3.5">
               {/* Khung tên & mã BN */}
-              <div className="border border-blue-200 rounded-xl py-2.5 px-4 text-center bg-blue-50/20">
-                <div className="font-bold text-slate-800 text-base uppercase">
+              <div className="border border-blue-200 rounded-xl py-1.5 px-4 text-center bg-blue-50/20">
+                <div className="font-bold text-slate-800 text-base uppercase leading-tight">
                   {displayName}
                 </div>
-                <div className="text-xs text-slate-500 mt-0.5">
+                <div className="text-xs text-slate-500 leading-tight mt-0.5">
                   {displayCode}
                 </div>
               </div>
@@ -314,13 +320,13 @@ export function CustomerQuickModal({
               </Form.Item>
 
               <div className="flex items-center justify-center gap-2 pt-1">
-                {customer && onOpenFullForm && (
+                {record && onOpenFullForm && (
                   <Button
                     shape="round"
                     className="border-blue-500! text-blue-600!"
                     onClick={() => {
-                      onClose();
-                      onOpenFullForm(customer);
+                      handleClose();
+                      onOpenFullForm(record);
                     }}
                   >
                     Xem HS đầy đủ
@@ -330,6 +336,7 @@ export function CustomerQuickModal({
                   type="primary"
                   shape="round"
                   icon={<SaveOutlined />}
+                  loading={saving}
                   onClick={handleSave}
                 >
                   Lưu thay đổi

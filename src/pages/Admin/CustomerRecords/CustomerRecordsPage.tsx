@@ -233,6 +233,13 @@ export function CustomerRecordsPage() {
             </Tag>
           );
         }
+        if (status === "partial") {
+          return (
+            <Tag color="warning" className="!rounded-full !px-2.5 !m-0">
+              Thanh toán 1 phần
+            </Tag>
+          );
+        }
         if (status === "unpaid") {
           return (
             <Tag color="error" className="!rounded-full !px-2.5 !m-0">
@@ -539,6 +546,10 @@ export function CustomerRecordsPage() {
         open={Boolean(quickModalRecord)}
         record={quickModalRecord}
         onClose={() => setQuickModalRecord(null)}
+        onOpenFullForm={(rec) => {
+          setEditingRecord(rec);
+          setDrawerOpen(true);
+        }}
       />
     </div>
   );

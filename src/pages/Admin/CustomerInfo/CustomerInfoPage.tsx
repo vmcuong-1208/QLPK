@@ -376,15 +376,17 @@ export function CustomerInfoPage() {
           setEditingCustomer(null);
           setDrawerOpen(false);
         }}
-        onSaved={(recordData, isEdit) => {
+        onSaved={(recordData, isEdit, createRecordAfterSave) => {
           if (isEdit) {
             updateCustomer(recordData);
             message.success("Cập nhật khách hàng thành công!");
           } else {
             addCustomer(recordData);
             message.success("Lưu khách hàng thành công!");
-            setLastSavedCustomerName(recordData.fullName);
-            setRecordDrawerOpen(true);
+            if (createRecordAfterSave) {
+              setLastSavedCustomerName(recordData.fullName);
+              setRecordDrawerOpen(true);
+            }
           }
         }}
       />

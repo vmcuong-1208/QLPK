@@ -50,6 +50,7 @@ import {
   CLINIC_SALES_STAFF,
   CLINIC_SENDERS,
 } from "@/features/customers/mocks/clinicStaff.mock";
+import { RetailReceiptDrawer } from "./RetailReceiptDrawer";
 
 interface ServiceItem {
   key: string;
@@ -104,6 +105,9 @@ export function AddRecordDrawer({
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(
     undefined,
   );
+  const [receiptRecord, setReceiptRecord] = useState<MedicalRecord | null>(
+    null,
+  );
   const [visibleServiceCols, setVisibleServiceCols] = useState<string[]>(
     SERVICE_COLUMN_OPTIONS.map((c) => c.key),
   );
@@ -121,6 +125,9 @@ export function AddRecordDrawer({
   const syncRecordFormOnOpen = () => {
     form.resetFields();
     setServices([]);
+    setServiceKeyword("");
+    setServiceType("package");
+    setSelectedCategory(undefined);
     if (editingRecord) {
       form.setFieldsValue({
         customer: editingRecord.customerName,
@@ -135,7 +142,7 @@ export function AddRecordDrawer({
         symptoms: editingRecord.symptoms || undefined,
         icdCodes: editingRecord.icdCodes || [],
       });
-      setServices(editingRecord.services || []);
+      setServices([]);
     } else {
       form.setFieldsValue({
         customer: customerName || undefined,
@@ -147,6 +154,9 @@ export function AddRecordDrawer({
   const handleClose = () => {
     form.resetFields();
     setServices([]);
+    setServiceKeyword("");
+    setServiceType("package");
+    setSelectedCategory(undefined);
     onClose();
   };
 
@@ -162,6 +172,10 @@ export function AddRecordDrawer({
       const nextSeq =
         (sameDaySeqs.length > 0 ? Math.max(...sameDaySeqs) : 0) + 1;
       const generatedCode = `${prefix}${String(nextSeq).padStart(5, "0")}`;
+
+      const mergedServices = editingRecord
+        ? [...(editingRecord.services || []), ...services]
+        : services;
 
       const recordData: MedicalRecord = {
         key: editingRecord ? editingRecord.key : String(Date.now()),
@@ -181,31 +195,34 @@ export function AddRecordDrawer({
         symptoms: values.symptoms || "",
         icdCodes: values.icdCodes || [],
         paymentStatus: withPayment
-          ? "paid"
+          ? editingRecord?.paymentStatus || "unpaid"
           : editingRecord?.paymentStatus === "paid"
             ? "paid"
-            : services.length > 0
-              ? "unpaid"
-              : "none",
+            : "unpaid",
         receiver: values.receiver || "",
         department: values.department || "",
         creator: editingRecord?.creator || "Admin",
-        serviceCount: services.length,
-        services,
+        serviceCount: mergedServices.length,
+        services: mergedServices,
       };
 
       if (editingRecord) {
         updateRecord(recordData);
-        message.success("Cập nhật hồ sơ thành công!");
       } else {
         addRecord(recordData);
+      }
+
+      if (withPayment) {
+        handleClose();
+        setReceiptRecord(recordData);
+      } else {
         message.success(
-          withPayment
-            ? "Lưu hồ sơ & thu tiền thành công!"
+          editingRecord
+            ? "Cập nhật hồ sơ thành công!"
             : "Lưu hồ sơ thành công!",
         );
+        handleClose();
       }
-      handleClose();
     });
   };
 
@@ -499,6 +516,7 @@ export function AddRecordDrawer({
   const totalAmount = services.reduce((sum, item) => sum + item.total, 0);
 
   return (
+    <>
     <Drawer
       title={editingRecord ? "Chỉnh sửa hồ sơ" : "Thêm mới hồ sơ"}
       placement="right"
@@ -1003,6 +1021,13 @@ export function AddRecordDrawer({
           </div>
         </div>
       </div>
-    </Drawer>
+      </Drawer>
+
+      <RetailReceiptDrawer
+        open={Boolean(receiptRecord)}
+        record={receiptRecord}
+        onClose={() => setReceiptRecord(null)}
+      />
+    </>
   );
 }

@@ -1,4 +1,4 @@
-export type PaymentStatus = "paid" | "unpaid" | "none";
+export type PaymentStatus = "paid" | "unpaid" | "partial" | "none";
 
 export interface RecordServiceItem {
   key: string;
