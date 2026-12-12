@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  BankOutlined,
   CloseOutlined,
   CreditCardOutlined,
   DollarOutlined,
@@ -18,6 +19,7 @@ import {
   Select,
   Space,
   Table,
+  Tooltip,
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -27,6 +29,7 @@ import type {
   MedicalRecord,
   RecordServiceItem,
 } from "@/features/customers/types/record.types";
+import { BankCardPaymentModal } from "./BankCardPaymentModal";
 
 interface RetailReceiptDrawerProps {
   open: boolean;
@@ -36,6 +39,7 @@ interface RetailReceiptDrawerProps {
 
 interface ReceiptServiceRow extends RecordServiceItem {
   selected: boolean;
+  paymentMethod: "cash" | "bank";
   discountPercent: number;
   discountAmount: number;
   cashAmount: number;
@@ -53,6 +57,7 @@ export function RetailReceiptDrawer({
   const [globalDiscountPercent, setGlobalDiscountPercent] = useState<number>(0);
   const [cashPaid, setCashPaid] = useState<number>(0);
   const [bankPaid, setBankPaid] = useState<number>(0);
+  const [bankModalOpen, setBankModalOpen] = useState(false);
   const [rows, setRows] = useState<ReceiptServiceRow[]>([]);
 
   const buildInitialRows = (services: RecordServiceItem[] = []) =>
@@ -62,6 +67,7 @@ export function RetailReceiptDrawer({
       return {
         ...s,
         selected: true,
+        paymentMethod: "cash" as const,
         discountPercent: 0,
         discountAmount: 0,
         total: totalBeforeDiscount,
@@ -170,6 +176,26 @@ export function RetailReceiptDrawer({
     );
   };
 
+  const togglePaymentMethod = (key: string) => {
+    setRows((prev) => {
+      const next = prev.map((r) => {
+        if (r.key !== key) return r;
+        const nextMethod: "cash" | "bank" =
+          r.paymentMethod === "cash" ? "bank" : "cash";
+        return {
+          ...r,
+          paymentMethod: nextMethod,
+          cashAmount: nextMethod === "cash" ? r.total : 0,
+          bankAmount: nextMethod === "bank" ? r.total : 0,
+        };
+      });
+      const selectedNext = next.filter((r) => r.selected);
+      setCashPaid(selectedNext.reduce((s, r) => s + r.cashAmount, 0));
+      setBankPaid(selectedNext.reduce((s, r) => s + r.bankAmount, 0));
+      return next;
+    });
+  };
+
   const detailColumns: ColumnsType<ReceiptServiceRow> = [
     {
       title: (
@@ -245,8 +271,25 @@ export function RetailReceiptDrawer({
       key: "type",
       width: 72,
       align: "center",
-      render: () => (
-        <DollarOutlined style={{ color: "#059669", fontSize: 22 }} />
+      render: (_, r) => (
+        <Tooltip
+          title={
+            r.paymentMethod === "bank"
+              ? "Đang chọn: Ngân hàng (Click để đổi sang Tiền mặt)"
+              : "Đang chọn: Tiền mặt (Click để đổi sang Ngân hàng)"
+          }
+        >
+          <span
+            onClick={() => togglePaymentMethod(r.key)}
+            className="inline-flex items-center justify-center cursor-pointer"
+          >
+            {r.paymentMethod === "bank" ? (
+              <BankOutlined style={{ color: "#1677ff", fontSize: 22 }} />
+            ) : (
+              <DollarOutlined style={{ color: "#059669", fontSize: 22 }} />
+            )}
+          </span>
+        </Tooltip>
       ),
     },
     {
@@ -690,7 +733,10 @@ export function RetailReceiptDrawer({
                         className="flex-1! w-full! text-right"
                         style={{ width: "100%" }}
                       />
-                      <Button icon={<CreditCardOutlined />} />
+                      <Button
+                        icon={<CreditCardOutlined />}
+                        onClick={() => setBankModalOpen(true)}
+                      />
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-slate-600 shrink-0">
@@ -755,6 +801,32 @@ export function RetailReceiptDrawer({
           ]}
         />
       </div>
+      <BankCardPaymentModal
+        open={bankModalOpen}
+        defaultAmount={Math.max(0, totalPayable - cashPaid)}
+        onClose={() => setBankModalOpen(false)}
+        onSave={(convertedAmount) => {
+          setBankPaid(convertedAmount);
+          const remainingCash = Math.max(0, totalPayable - convertedAmount);
+          setCashPaid(remainingCash);
+
+          let remainingBank = convertedAmount;
+          setRows((prev) =>
+            prev.map((r) => {
+              if (!r.selected) return r;
+              const bankForRow = Math.min(r.total, remainingBank);
+              remainingBank = Math.max(0, remainingBank - bankForRow);
+              const cashForRow = Math.max(0, r.total - bankForRow);
+              return {
+                ...r,
+                paymentMethod: bankForRow > 0 ? "bank" : "cash",
+                bankAmount: bankForRow,
+                cashAmount: cashForRow,
+              };
+            }),
+          );
+        }}
+      />
     </Drawer>
   );
 }

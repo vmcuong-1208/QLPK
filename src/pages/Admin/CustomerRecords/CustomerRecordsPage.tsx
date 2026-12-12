@@ -31,6 +31,7 @@ import { useRecordStore } from "@/features/customers/store/recordStore";
 import type { MedicalRecord } from "@/features/customers/types/record.types";
 import { ColumnFilterPopover } from "@/components/table/ColumnFilterPopover";
 import { CustomerQuickModal } from "./components/CustomerQuickModal";
+import { RecordServicesDrawer } from "./components/RecordServicesDrawer";
 import {
   type ColumnFilterState,
   matchesColumnFilter,
@@ -67,6 +68,9 @@ export function CustomerRecordsPage() {
   );
   const [quickModalRecord, setQuickModalRecord] =
     useState<MedicalRecord | null>(null);
+  const [servicesDrawerRecordKey, setServicesDrawerRecordKey] = useState<
+    string | null
+  >(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<MedicalRecord | null>(
     null,
@@ -353,11 +357,7 @@ export function CustomerRecordsPage() {
                     size="small"
                     icon={<EyeOutlined />}
                     className="!text-blue-500 !border-blue-400 hover:!bg-blue-50"
-                    onClick={() =>
-                      message.info(
-                        `Hồ sơ ${record.recordCode} có ${record.serviceCount} dịch vụ`,
-                      )
-                    }
+                    onClick={() => setServicesDrawerRecordKey(record.key)}
                   />
                 </Badge>
               ) : (
@@ -550,6 +550,12 @@ export function CustomerRecordsPage() {
           setEditingRecord(rec);
           setDrawerOpen(true);
         }}
+      />
+
+      <RecordServicesDrawer
+        open={Boolean(servicesDrawerRecordKey)}
+        record={records.find((r) => r.key === servicesDrawerRecordKey) || null}
+        onClose={() => setServicesDrawerRecordKey(null)}
       />
     </div>
   );

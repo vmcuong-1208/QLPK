@@ -31,4 +31,5 @@ export interface MedicalRecord {
   creator?: string;
   serviceCount: number;
   services?: RecordServiceItem[];
+  deletedServices?: RecordServiceItem[];
 }
