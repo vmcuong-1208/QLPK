@@ -32,6 +32,8 @@ import type { MedicalRecord } from "@/features/customers/types/record.types";
 import { ColumnFilterPopover } from "@/components/table/ColumnFilterPopover";
 import { CustomerQuickModal } from "./components/CustomerQuickModal";
 import { RecordServicesDrawer } from "./components/RecordServicesDrawer";
+import { AllServicesView } from "./components/AllServicesView";
+import { EditServicesDrawer } from "./components/EditServicesDrawer";
 import {
   type ColumnFilterState,
   matchesColumnFilter,
@@ -69,6 +71,10 @@ export function CustomerRecordsPage() {
   const [quickModalRecord, setQuickModalRecord] =
     useState<MedicalRecord | null>(null);
   const [servicesDrawerRecordKey, setServicesDrawerRecordKey] = useState<
+    string | null
+  >(null);
+  const [viewMode, setViewMode] = useState<"records" | "services">("records");
+  const [editServicesRecordKey, setEditServicesRecordKey] = useState<
     string | null
   >(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -384,11 +390,18 @@ export function CustomerRecordsPage() {
               />
             </Tooltip>
 
-            <Tooltip title="Xóa">
+            <Tooltip
+              title={
+                hasServices
+                  ? "Vui lòng xóa hết dịch vụ trước khi xóa hồ sơ"
+                  : "Xóa"
+              }
+            >
               <Button
                 shape="circle"
                 size="small"
                 danger
+                disabled={hasServices}
                 icon={<DeleteOutlined />}
                 onClick={() => {
                   Modal.confirm({
@@ -482,9 +495,13 @@ export function CustomerRecordsPage() {
             shape="round"
             icon={<EyeOutlined />}
             style={{ borderColor: "#52c41a", color: "#52c41a" }}
-            onClick={() => message.info("Xem danh sách dịch vụ")}
+            onClick={() =>
+              setViewMode((prev) =>
+                prev === "records" ? "services" : "records",
+              )
+            }
           >
-            Xem dịch vụ
+            {viewMode === "services" ? "Xem hồ sơ" : "Xem dịch vụ"}
           </Button>
           <Button
             type="primary"
@@ -500,7 +517,18 @@ export function CustomerRecordsPage() {
         </div>
       </div>
 
-      <div className="customer-info__table-wrap">
+      {viewMode === "services" ? (
+        <AllServicesView
+          searchText={searchText}
+          dateRange={dateRange}
+          onEditRecordServices={(rec) => setEditServicesRecordKey(rec.key)}
+          onEditRecord={(rec) => {
+            setEditingRecord(rec);
+            setDrawerOpen(true);
+          }}
+        />
+      ) : (
+        <div className="customer-info__table-wrap">
         <Table<MedicalRecord>
           size="small"
           columns={columns}
@@ -532,6 +560,7 @@ export function CustomerRecordsPage() {
           />
         </div>
       </div>
+      )}
 
       <AddRecordDrawer
         open={drawerOpen}
@@ -556,6 +585,12 @@ export function CustomerRecordsPage() {
         open={Boolean(servicesDrawerRecordKey)}
         record={records.find((r) => r.key === servicesDrawerRecordKey) || null}
         onClose={() => setServicesDrawerRecordKey(null)}
+      />
+
+      <EditServicesDrawer
+        open={Boolean(editServicesRecordKey)}
+        record={records.find((r) => r.key === editServicesRecordKey) || null}
+        onClose={() => setEditServicesRecordKey(null)}
       />
     </div>
   );

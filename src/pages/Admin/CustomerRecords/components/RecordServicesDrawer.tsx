@@ -204,12 +204,20 @@ export function RecordServicesDrawer({
               }
             />
           </Tooltip>
-          <Tooltip title={r.isDeleted ? "Đã xóa" : "Xóa dịch vụ"}>
+          <Tooltip
+            title={
+              r.isDeleted
+                ? "Đã xóa"
+                : isPaid
+                  ? "Không thể xóa dịch vụ khi có người thực hiện"
+                  : "Xóa dịch vụ"
+            }
+          >
             <Button
               size="small"
               shape="circle"
               danger
-              disabled={r.isDeleted}
+              disabled={r.isDeleted || isPaid}
               icon={<DeleteOutlined />}
               onClick={() =>
                 Modal.confirm({
@@ -279,7 +287,7 @@ export function RecordServicesDrawer({
         </div>
       }
     >
-      <div className="customer-info__table-wrap">
+      <div className="customer-info__table-wrap [&_thead_th]:text-center!">
         <Table<DrawerServiceRow>
           size="small"
           bordered

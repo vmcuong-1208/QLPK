@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   CloseOutlined,
   DollarOutlined,
+  ExclamationCircleFilled,
   QuestionCircleOutlined,
   ReloadOutlined,
   SaveOutlined,
@@ -13,6 +14,7 @@ import {
   Checkbox,
   Drawer,
   InputNumber,
+  Modal,
   Popover,
   Select,
   Space,
@@ -153,14 +155,61 @@ export function EditServicesDrawer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, rows, record]);
 
+  const confirmClearQuickField = (
+    field: "sender" | "extraDoctor" | "performer" | "technician",
+    label: string,
+    clearQuickState: () => void,
+  ) => {
+    Modal.confirm({
+      centered: true,
+      icon: <ExclamationCircleFilled className="text-amber-500!" />,
+      title: `Bạn có chắc muốn xóa hết ${label}`,
+      okText: "Đồng ý",
+      cancelText: "Hủy bỏ",
+      onOk: () => {
+        clearQuickState();
+        setRows((prev) =>
+          prev.map((r) => {
+            if (r.isDeleted) return r;
+            if (field === "sender") {
+              return {
+                ...r,
+                sender: undefined,
+                senderOrg: undefined,
+                senderDept: undefined,
+              };
+            }
+            if (field === "extraDoctor") {
+              return {
+                ...r,
+                extraDoctor: undefined,
+                extraDept: undefined,
+              };
+            }
+            if (field === "performer") {
+              return {
+                ...r,
+                performer: undefined,
+                performDept: undefined,
+              };
+            }
+            return { ...r, technician: undefined };
+          }),
+        );
+      },
+    });
+  };
+
   const applyQuickField = (
     field: "sender" | "extraDoctor" | "performer" | "technician",
     value: string | undefined,
+    prevQuickValue?: string,
   ) => {
     if (!value) return;
     setRows((prev) =>
       prev.map((r) => {
-        if (!editAll && r[field]) return r;
+        if (r.isDeleted) return r;
+        if (!editAll && r[field] && r[field] !== prevQuickValue) return r;
         if (field === "sender") {
           const found = CLINIC_SENDERS.find((s) => s.name === value);
           return {
@@ -168,6 +217,22 @@ export function EditServicesDrawer({
             sender: value,
             senderOrg: found?.organization || r.senderOrg,
             senderDept: found?.department || r.senderDept,
+          };
+        }
+        if (field === "extraDoctor") {
+          const found = CLINIC_RECEIVERS.find((s) => s.name === value);
+          return {
+            ...r,
+            extraDoctor: value,
+            extraDept: found?.department || r.extraDept,
+          };
+        }
+        if (field === "performer") {
+          const found = CLINIC_RECEIVERS.find((s) => s.name === value);
+          return {
+            ...r,
+            performer: value,
+            performDept: found?.department || r.performDept,
           };
         }
         return { ...r, [field]: value };
@@ -203,11 +268,42 @@ export function EditServicesDrawer({
   const staffOptions = CLINIC_RECEIVERS.map((r) => ({
     label: r.name,
     value: r.name,
+    department: r.department,
   }));
+  const renderStaffOption = (option: {
+    data: { label?: string; department?: string };
+  }) => (
+    <div className="leading-tight py-0.5">
+      <div className="text-[13px] font-medium text-slate-800">
+        {option.data.label}
+      </div>
+      {option.data.department && (
+        <div className="text-[11px] text-slate-400">
+          Khoa: {option.data.department}
+        </div>
+      )}
+    </div>
+  );
   const senderOptions = CLINIC_SENDERS.map((s) => ({
     label: s.name,
     value: s.name,
+    organization: s.organization,
   }));
+
+  const renderSenderOption = (option: {
+    data: { label?: string; organization?: string };
+  }) => (
+    <div className="leading-tight py-0.5">
+      <div className="text-[13px] font-medium text-slate-800">
+        {option.data.label}
+      </div>
+      {option.data.organization && (
+        <div className="text-[11px] text-slate-400">
+          {option.data.organization}
+        </div>
+      )}
+    </div>
+  );
   const isPaid = record?.paymentStatus === "paid";
 
   const columns: ColumnsType<EditableServiceRow> = (
@@ -260,6 +356,7 @@ export function EditServicesDrawer({
           <InputNumber
             size="small"
             min={0}
+            disabled={r.isDeleted}
             className="w-full"
             value={v}
             onChange={(val) => updateRowField(r.key, "surcharge", val ?? 0)}
@@ -275,6 +372,7 @@ export function EditServicesDrawer({
           <InputNumber
             size="small"
             min={1}
+            disabled={r.isDeleted}
             className="w-full"
             value={v}
             onChange={(val) => updateRowField(r.key, "quantity", val ?? 1)}
@@ -291,10 +389,14 @@ export function EditServicesDrawer({
             size="small"
             allowClear
             showSearch
+            disabled={r.isDeleted}
+            optionFilterProp="label"
+            optionLabelProp="label"
             placeholder="Người gửi"
             className="w-full"
             value={v}
             options={senderOptions}
+            optionRender={renderSenderOption}
             onChange={(val) => updateRowField(r.key, "sender", val)}
           />
         ),
@@ -324,9 +426,13 @@ export function EditServicesDrawer({
             allowClear
             showSearch
             placeholder="Bác sĩ bổ sung"
+            disabled={r.isDeleted}
             className="w-full"
             value={v}
             options={staffOptions}
+            optionFilterProp="label"
+            optionLabelProp="label"
+            optionRender={renderStaffOption}
             onChange={(val) => updateRowField(r.key, "extraDoctor", val)}
           />
         ),
@@ -341,6 +447,7 @@ export function EditServicesDrawer({
             size="small"
             allowClear
             showSearch
+            disabled={r.isDeleted}
             placeholder="Khoa bổ sung"
             className="w-full"
             value={v}
@@ -360,9 +467,13 @@ export function EditServicesDrawer({
             allowClear
             showSearch
             placeholder="Người thực hiện"
+            disabled={r.isDeleted}
             className="w-full"
             value={v}
             options={staffOptions}
+            optionFilterProp="label"
+            optionLabelProp="label"
+            optionRender={renderStaffOption}
             onChange={(val) => updateRowField(r.key, "performer", val)}
           />
         ),
@@ -377,6 +488,7 @@ export function EditServicesDrawer({
             size="small"
             allowClear
             showSearch
+            disabled={r.isDeleted}
             placeholder="Khoa thực hiện"
             className="w-full"
             value={v}
@@ -396,9 +508,13 @@ export function EditServicesDrawer({
             allowClear
             showSearch
             placeholder="Kỹ thuật viên"
+            disabled={r.isDeleted}
             className="w-full"
             value={v}
             options={staffOptions}
+            optionFilterProp="label"
+            optionLabelProp="label"
+            optionRender={renderStaffOption}
             onChange={(val) => updateRowField(r.key, "technician", val)}
           />
         ),
@@ -414,9 +530,13 @@ export function EditServicesDrawer({
             allowClear
             showSearch
             placeholder="Điều dưỡng"
+            disabled={r.isDeleted}
             className="w-full"
             value={v}
             options={staffOptions}
+            optionFilterProp="label"
+            optionLabelProp="label"
+            optionRender={renderStaffOption}
             onChange={(val) => updateRowField(r.key, "nurse", val)}
           />
         ),
@@ -432,9 +552,13 @@ export function EditServicesDrawer({
             allowClear
             showSearch
             placeholder="Tư vấn"
+            disabled={r.isDeleted}
             className="w-full"
             value={v}
             options={staffOptions}
+            optionFilterProp="label"
+            optionLabelProp="label"
+            optionRender={renderStaffOption}
             onChange={(val) => updateRowField(r.key, "consultant", val)}
           />
         ),
@@ -455,60 +579,65 @@ export function EditServicesDrawer({
         ),
       },
       {
-        title: (
-          <span className="flex items-center justify-center gap-1">
-            Thành tiền
-            <Popover
-              trigger="hover"
-              placement="bottomRight"
-              title={<span className="font-semibold">Cấu hình cột</span>}
-              content={
-                <div className="flex flex-col gap-2 min-w-[170px] max-h-[280px] overflow-y-auto">
-                  <Checkbox.Group
-                    value={visibleCols}
-                    onChange={(vals) => setVisibleCols(vals as string[])}
-                    className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:ps-1.5!"
-                  >
-                    {COLUMN_OPTIONS.map((col) => (
-                      <Checkbox key={col.key} value={col.key}>
-                        {col.label}
-                      </Checkbox>
-                    ))}
-                  </Checkbox.Group>
-                  <div className="pt-2 border-t border-slate-100 flex justify-center">
-                    <Button
-                      size="small"
-                      onClick={() =>
-                        setVisibleCols(COLUMN_OPTIONS.map((c) => c.key))
-                      }
-                    >
-                      Đặt lại
-                    </Button>
-                  </div>
-                </div>
-              }
-            >
-              <SettingOutlined className="cursor-pointer" />
-            </Popover>
-          </span>
-        ),
+        title: "Thành tiền",
         dataIndex: "total",
         key: "total",
         width: 120,
         align: "right" as const,
-        fixed: "right" as const,
         render: (v: number) => (
-          <span className="font-semibold text-slate-800">
+          <span className="font-normal text-slate-800">
             {v.toLocaleString("en-US")}
           </span>
         ),
       },
+      {
+        title: (
+          <Popover
+            trigger="hover"
+            placement="bottomRight"
+            title={<span className="font-semibold">Cấu hình cột</span>}
+            content={
+              <div className="flex flex-col gap-2 min-w-[170px] max-h-[280px] overflow-y-auto">
+                <Checkbox.Group
+                  value={visibleCols}
+                  onChange={(vals) => setVisibleCols(vals as string[])}
+                  className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:ps-1.5!"
+                >
+                  {COLUMN_OPTIONS.map((col) => (
+                    <Checkbox key={col.key} value={col.key}>
+                      {col.label}
+                    </Checkbox>
+                  ))}
+                </Checkbox.Group>
+                <div className="pt-2 border-t border-slate-100 flex justify-center">
+                  <Button
+                    size="small"
+                    onClick={() =>
+                      setVisibleCols(COLUMN_OPTIONS.map((c) => c.key))
+                    }
+                  >
+                    Đặt lại
+                  </Button>
+                </div>
+              </div>
+            }
+          >
+            <SettingOutlined className="cursor-pointer" />
+          </Popover>
+        ),
+        key: "settings",
+        width: 40,
+        align: "center" as const,
+        fixed: "right" as const,
+        render: () => null,
+      },
     ] as ColumnsType<EditableServiceRow>
   ).filter(
-    (col) => col.key === "total" || visibleCols.includes(col.key as string),
+    (col) =>
+      col.key === "settings" ||
+      col.key === "total" ||
+      visibleCols.includes(col.key as string),
   );
-
-  const totalAmount = rows.reduce((sum, r) => sum + (r.total || 0), 0);
 
   return (
     <Drawer
@@ -594,13 +723,23 @@ export function EditServicesDrawer({
               <Select
                 allowClear
                 showSearch
+                optionFilterProp="label"
+                optionLabelProp="label"
                 className="w-full"
                 placeholder="Chọn người gửi"
                 value={quickSender}
                 options={senderOptions}
+                optionRender={renderSenderOption}
                 onChange={(val) => {
+                  if (!val) {
+                    confirmClearQuickField("sender", "người gửi", () =>
+                      setQuickSender(undefined),
+                    );
+                    return;
+                  }
+                  const prevVal = quickSender;
                   setQuickSender(val);
-                  applyQuickField("sender", val);
+                  applyQuickField("sender", val, prevVal);
                 }}
               />
             </div>
@@ -613,9 +752,19 @@ export function EditServicesDrawer({
                 placeholder="Bác sĩ bổ sung"
                 value={quickExtraDoctor}
                 options={staffOptions}
+                optionFilterProp="label"
+                optionLabelProp="label"
+                optionRender={renderStaffOption}
                 onChange={(val) => {
+                  if (!val) {
+                    confirmClearQuickField("extraDoctor", "bác sĩ bổ sung", () =>
+                      setQuickExtraDoctor(undefined),
+                    );
+                    return;
+                  }
+                  const prevVal = quickExtraDoctor;
                   setQuickExtraDoctor(val);
-                  applyQuickField("extraDoctor", val);
+                  applyQuickField("extraDoctor", val, prevVal);
                 }}
               />
             </div>
@@ -628,9 +777,19 @@ export function EditServicesDrawer({
                 placeholder="Người thực hiện"
                 value={quickPerformer}
                 options={staffOptions}
+                optionFilterProp="label"
+                optionLabelProp="label"
+                optionRender={renderStaffOption}
                 onChange={(val) => {
+                  if (!val) {
+                    confirmClearQuickField("performer", "người thực hiện", () =>
+                      setQuickPerformer(undefined),
+                    );
+                    return;
+                  }
+                  const prevVal = quickPerformer;
                   setQuickPerformer(val);
-                  applyQuickField("performer", val);
+                  applyQuickField("performer", val, prevVal);
                 }}
               />
             </div>
@@ -643,9 +802,19 @@ export function EditServicesDrawer({
                 placeholder="Kỹ thuật viên"
                 value={quickTechnician}
                 options={staffOptions}
+                optionFilterProp="label"
+                optionLabelProp="label"
+                optionRender={renderStaffOption}
                 onChange={(val) => {
+                  if (!val) {
+                    confirmClearQuickField("technician", "kỹ thuật viên", () =>
+                      setQuickTechnician(undefined),
+                    );
+                    return;
+                  }
+                  const prevVal = quickTechnician;
                   setQuickTechnician(val);
-                  applyQuickField("technician", val);
+                  applyQuickField("technician", val, prevVal);
                 }}
               />
             </div>
@@ -661,21 +830,6 @@ export function EditServicesDrawer({
               columns={columns}
               rowKey={(r) => r.key}
               scroll={{ x: "max-content" }}
-              summary={() => (
-                <Table.Summary.Row className="bg-slate-50 font-semibold">
-                  <Table.Summary.Cell
-                    index={0}
-                    colSpan={Math.max(1, columns.length - 1)}
-                  >
-                    Tổng cộng
-                  </Table.Summary.Cell>
-                  <Table.Summary.Cell index={1} align="right">
-                    <span className="text-blue-600">
-                      {totalAmount.toLocaleString("en-US")}
-                    </span>
-                  </Table.Summary.Cell>
-                </Table.Summary.Row>
-              )}
             />
           </div>
         </div>
