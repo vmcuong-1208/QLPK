@@ -10,27 +10,18 @@ import {
   Select,
 } from "antd";
 
+import { paymentService } from "@/features/customers/services/paymentService";
+import type {
+  BankOption,
+  CurrencyOption,
+} from "@/features/customers/mocks/payment.mock";
+
 interface BankCardPaymentModalProps {
   open: boolean;
   defaultAmount: number;
   onClose: () => void;
   onSave: (convertedAmount: number) => void;
 }
-
-const BANK_OPTIONS = [
-  { label: "Vietcombank", value: "Vietcombank" },
-  { label: "Techcombank", value: "Techcombank" },
-  { label: "MB Bank", value: "MB Bank" },
-  { label: "VPBank", value: "VPBank" },
-  { label: "ACB", value: "ACB" },
-  { label: "BIDV", value: "BIDV" },
-];
-
-const CURRENCY_OPTIONS = [
-  { label: "VND", value: "VND", rate: 1 },
-  { label: "USD", value: "USD", rate: 25400 },
-  { label: "EUR", value: "EUR", rate: 27200 },
-];
 
 export function BankCardPaymentModal({
   open,
@@ -47,6 +38,24 @@ export function BankCardPaymentModal({
   const [exchangeRate, setExchangeRate] = useState<number>(1);
   const [convertedAmount, setConvertedAmount] = useState<number>(0);
   const [note, setNote] = useState("");
+  const [bankOptions, setBankOptions] = useState<BankOption[]>([]);
+  const [currencyOptions, setCurrencyOptions] = useState<CurrencyOption[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    Promise.all([
+      paymentService.fetchBanks(),
+      paymentService.fetchCurrencies(),
+    ]).then(([banks, currencies]) => {
+      if (!active) return;
+      setBankOptions(banks);
+      setCurrencyOptions(currencies);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   const syncInitial = () => {
     setCardType("Quốc tế");
@@ -151,7 +160,7 @@ export function BankCardPaymentModal({
               recalcConverted(amount, exchangeRate);
             }}
             suffixIcon={<ReloadOutlined className="text-slate-400" />}
-            options={BANK_OPTIONS}
+            options={bankOptions}
           />
         </div>
 
@@ -195,10 +204,10 @@ export function BankCardPaymentModal({
             <Select
               className="flex-1"
               value={currency}
-              options={CURRENCY_OPTIONS}
+              options={currencyOptions}
               onChange={(val) => {
                 setCurrency(val);
-                const found = CURRENCY_OPTIONS.find((c) => c.value === val);
+                const found = currencyOptions.find((c) => c.value === val);
                 const nextRate = found?.rate ?? 1;
                 setExchangeRate(nextRate);
                 recalcConverted(amount, nextRate);

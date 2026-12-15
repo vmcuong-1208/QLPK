@@ -11,12 +11,10 @@ import {
   PlusOutlined,
   ReloadOutlined,
   SaveOutlined,
-  SettingOutlined,
 } from "@ant-design/icons";
 import {
   Avatar,
   Button,
-  Checkbox,
   Col,
   Collapse,
   DatePicker,
@@ -25,7 +23,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Popover,
   Row,
   Select,
   Space,
@@ -38,17 +35,19 @@ import { useRecordStore } from "@/features/customers/store/recordStore";
 import { customerService } from "@/features/customers/services/customerService";
 import type { MedicalRecord } from "@/features/customers/types/record.types";
 import { IcdSelectField } from "./IcdSelectField";
+import { ColumnConfigPopover } from "@/components/table/ColumnConfigPopover";
+import { getColumnConfigOptions } from "@/components/table/columnConfig.utils";
 import {
-  CATEGORY_TYPE_CONFIG,
-  type CatalogServiceItem,
-  SERVICE_CATALOG,
-  type ServiceCategoryType,
+  clinicService,
+  type ServiceCategoryConfig,
+} from "@/features/customers/services/clinicService";
+import type {
+  CatalogServiceItem,
+  ServiceCategoryType,
 } from "@/features/customers/mocks/serviceCatalog.mock";
-import {
-  CLINIC_DEPARTMENTS,
-  CLINIC_RECEIVERS,
-  CLINIC_SALES_STAFF,
-  CLINIC_SENDERS,
+import type {
+  ClinicReceiverItem,
+  ClinicSenderItem,
 } from "@/features/customers/mocks/clinicStaff.mock";
 import { RetailReceiptDrawer } from "./RetailReceiptDrawer";
 
@@ -80,17 +79,6 @@ interface AddRecordDrawerProps {
   onCreateCustomer?: () => void;
 }
 
-const SERVICE_COLUMN_OPTIONS = [
-  { key: "code", label: "Mã ND" },
-  { key: "name", label: "Tên DV" },
-  { key: "technician", label: "Kỹ thuật viên" },
-  { key: "price", label: "Đơn giá" },
-  { key: "surcharge", label: "Phụ thu" },
-  { key: "vat", label: "VAT (%)" },
-  { key: "quantity", label: "Số lượng" },
-  { key: "total", label: "Thành tiền" },
-];
-
 export function AddRecordDrawer({
   open,
   customerName,
@@ -108,8 +96,49 @@ export function AddRecordDrawer({
   const [receiptRecord, setReceiptRecord] = useState<MedicalRecord | null>(
     null,
   );
-  const [visibleServiceCols, setVisibleServiceCols] = useState<string[]>(
-    SERVICE_COLUMN_OPTIONS.map((c) => c.key),
+  const [serviceCatalog, setServiceCatalog] = useState<CatalogServiceItem[]>(
+    [],
+  );
+  const [categoryConfig, setCategoryConfig] = useState<ServiceCategoryConfig>({
+    package: { placeholder: "Chọn gói dịch vụ", options: [] },
+    group: { placeholder: "Chọn nhóm dịch vụ", options: [] },
+    orientation: { placeholder: "Chọn định hướng", options: [] },
+    regimen: { placeholder: "Chọn liệu trình", options: [] },
+  });
+  const [departments, setDepartments] = useState<
+    { label: string; value: string }[]
+  >([]);
+  const [receivers, setReceivers] = useState<ClinicReceiverItem[]>([]);
+  const [salesStaffList, setSalesStaffList] = useState<
+    { label: string; value: string }[]
+  >([]);
+  const [senders, setSenders] = useState<ClinicSenderItem[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    Promise.all([
+      clinicService.fetchServiceCatalog(),
+      clinicService.fetchServiceCategoryConfig(),
+      clinicService.fetchDepartments(),
+      clinicService.fetchReceivers(),
+      clinicService.fetchSalesStaff(),
+      clinicService.fetchSenders(),
+    ]).then(([cat, cfg, depts, recs, sales, snds]) => {
+      if (!active) return;
+      setServiceCatalog(cat);
+      setCategoryConfig(cfg);
+      setDepartments(depts);
+      setReceivers(recs);
+      setSalesStaffList(sales);
+      setSenders(snds);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+  const [visibleServiceCols, setVisibleServiceCols] = useState<string[] | null>(
+    null,
   );
   const customers = useCustomerStore((state) => state.customers);
   const { records, addRecord, updateRecord } = useRecordStore();
@@ -255,7 +284,7 @@ export function AddRecordDrawer({
   };
 
   const filteredCatalog = selectedCategory
-    ? SERVICE_CATALOG.filter((item) => {
+    ? serviceCatalog.filter((item) => {
         const matchType = item.categoryType === serviceType;
         const matchCategory = item.categoryValue === selectedCategory;
         const kw = serviceKeyword.trim().toLowerCase();
@@ -311,7 +340,7 @@ export function AddRecordDrawer({
     );
   };
 
-  const serviceColumns: ColumnsType<ServiceItem> = [
+  const baseServiceColumns: ColumnsType<ServiceItem> = [
     {
       title: "Mã ND",
       dataIndex: "code",
@@ -432,44 +461,30 @@ export function AddRecordDrawer({
         </div>
       ),
     },
+  ];
+
+  const serviceColConfigOptions = getColumnConfigOptions(baseServiceColumns, [
+    "spacer",
+    "cancel",
+  ]);
+  const activeServiceCols =
+    visibleServiceCols ?? serviceColConfigOptions.map((c) => c.key);
+
+  const serviceColumns: ColumnsType<ServiceItem> = [
+    ...baseServiceColumns.filter(
+      (col) =>
+        (col.key === "spacer" && services.length === 0) ||
+        activeServiceCols.includes(String(col.key)),
+    ),
     {
       title: (
         <span className="flex items-center justify-center gap-1">
           Hủy
-          <Popover
-            trigger="hover"
-            placement="bottomRight"
-            title={<span className="font-semibold">Cấu hình cột</span>}
-            content={
-              <div className="flex flex-col gap-2 min-w-[160px]">
-                <Checkbox.Group
-                  value={visibleServiceCols}
-                  onChange={(vals) => setVisibleServiceCols(vals as string[])}
-                  className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:ps-1.5!"
-                >
-                  {SERVICE_COLUMN_OPTIONS.map((col) => (
-                    <Checkbox key={col.key} value={col.key}>
-                      {col.label}
-                    </Checkbox>
-                  ))}
-                </Checkbox.Group>
-                <div className="pt-2 border-t border-slate-100 flex justify-center">
-                  <Button
-                    size="small"
-                    onClick={() =>
-                      setVisibleServiceCols(
-                        SERVICE_COLUMN_OPTIONS.map((c) => c.key),
-                      )
-                    }
-                  >
-                    Đặt lại
-                  </Button>
-                </div>
-              </div>
-            }
-          >
-            <SettingOutlined className="cursor-pointer" />
-          </Popover>
+          <ColumnConfigPopover
+            options={serviceColConfigOptions}
+            value={activeServiceCols}
+            onChange={setVisibleServiceCols}
+          />
         </span>
       ),
       key: "cancel",
@@ -488,12 +503,7 @@ export function AddRecordDrawer({
         />
       ),
     },
-  ].filter(
-    (col) =>
-      col.key === "cancel" ||
-      (col.key === "spacer" && services.length === 0) ||
-      visibleServiceCols.includes(col.key as string),
-  );
+  ];
 
   const visitHistoryColumns: ColumnsType<VisitHistoryItem> = [
     { title: "Ngày", dataIndex: "date", key: "date", width: 140, filters: [] },
@@ -598,7 +608,7 @@ export function AddRecordDrawer({
                 allowClear
                 value={selectedCategory}
                 onChange={(val) => setSelectedCategory(val)}
-                placeholder={CATEGORY_TYPE_CONFIG[serviceType].placeholder}
+                placeholder={categoryConfig[serviceType].placeholder}
                 suffixIcon={
                   <ReloadOutlined
                     className="text-slate-400 cursor-pointer"
@@ -614,7 +624,7 @@ export function AddRecordDrawer({
                     description="Trống"
                   />
                 }
-                options={CATEGORY_TYPE_CONFIG[serviceType].options}
+                options={categoryConfig[serviceType].options}
               />
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -833,7 +843,7 @@ export function AddRecordDrawer({
                         optionLabelProp="label"
                         placeholder="Người tiếp nhận"
                         suffixIcon={<ReloadOutlined className="text-slate-400" />}
-                        options={CLINIC_RECEIVERS.map((r) => ({
+                        options={receivers.map((r) => ({
                           label: r.name,
                           value: r.name,
                           department: r.department,
@@ -852,7 +862,7 @@ export function AddRecordDrawer({
                         )}
                         onChange={(val) => {
                           if (!val) return;
-                          const matched = CLINIC_RECEIVERS.find(
+                          const matched = receivers.find(
                             (r) => r.name === val,
                           );
                           if (
@@ -871,7 +881,7 @@ export function AddRecordDrawer({
                         optionFilterProp="label"
                         placeholder="NV kinh doanh"
                         suffixIcon={<ReloadOutlined className="text-slate-400" />}
-                        options={CLINIC_SALES_STAFF}
+                        options={salesStaffList}
                       />
                     </Form.Item>
                   </Col>
@@ -890,7 +900,7 @@ export function AddRecordDrawer({
                         optionFilterProp="label"
                         placeholder="Khoa tiếp nhận"
                         suffixIcon={<ReloadOutlined className="text-slate-400" />}
-                        options={CLINIC_DEPARTMENTS}
+                        options={departments}
                       />
                     </Form.Item>
                     <Form.Item name="sender" label="Người gửi">
@@ -902,14 +912,14 @@ export function AddRecordDrawer({
                         placeholder="Chọn người gửi"
                         styles={{ popup: { root: { minWidth: 320 } } }}
                         suffixIcon={<ReloadOutlined className="text-slate-400" />}
-                        options={CLINIC_SENDERS.map((s) => ({
+                        options={senders.map((s) => ({
                           value: s.name,
                           label: s.name,
                           searchText: `${s.name} ${s.phone || ""} ${s.organization || ""}`,
                           sender: s,
                         }))}
                         optionRender={(option) => {
-                          const s = option.data.sender as (typeof CLINIC_SENDERS)[number];
+                          const s = option.data.sender as ClinicSenderItem;
                           return (
                             <div className="flex items-start gap-2 py-0.5">
                               <Avatar

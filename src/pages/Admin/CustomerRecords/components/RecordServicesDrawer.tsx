@@ -5,19 +5,12 @@ import {
   DollarOutlined,
   EditOutlined,
   ExclamationCircleFilled,
-  SettingOutlined,
 } from "@ant-design/icons";
-import {
-  Button,
-  Checkbox,
-  Drawer,
-  Modal,
-  Popover,
-  Table,
-  Tag,
-  Tooltip,
-} from "antd";
+import { Button, Drawer, Modal, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { AppTable } from "@/components/table/AppTable";
+import { ColumnConfigPopover } from "@/components/table/ColumnConfigPopover";
+import { getColumnConfigOptions } from "@/components/table/columnConfig.utils";
 import { useRecordStore } from "@/features/customers/store/recordStore";
 import type {
   MedicalRecord,
@@ -35,24 +28,13 @@ interface DrawerServiceRow extends RecordServiceItem {
   isDeleted: boolean;
 }
 
-const COLUMN_OPTIONS = [
-  { key: "paid", label: "Thu tiền" },
-  { key: "name", label: "Tên DV" },
-  { key: "groupName", label: "Nhóm DV" },
-  { key: "technician", label: "Người thực hiện" },
-  { key: "nurse", label: "Điều dưỡng" },
-  { key: "sender", label: "Người gửi" },
-];
-
 export function RecordServicesDrawer({
   open,
   record,
   onClose,
 }: RecordServicesDrawerProps) {
   const { updateRecord } = useRecordStore();
-  const [visibleCols, setVisibleCols] = useState<string[]>(
-    COLUMN_OPTIONS.map((c) => c.key),
-  );
+  const [visibleCols, setVisibleCols] = useState<string[] | null>(null);
   const [editDrawerOpen, setEditDrawerOpen] = useState(false);
 
   const activeServices = record?.services || [];
@@ -91,8 +73,7 @@ export function RecordServicesDrawer({
     });
   };
 
-  const columns: ColumnsType<DrawerServiceRow> = (
-    [
+  const baseColumns: ColumnsType<DrawerServiceRow> = [
       {
         title: "Thu tiền",
         key: "paid",
@@ -146,42 +127,22 @@ export function RecordServicesDrawer({
       width: 130,
       render: () => record?.sender || "",
     },
+  ];
+
+  const colConfigOptions = getColumnConfigOptions(baseColumns);
+  const activeCols = visibleCols ?? colConfigOptions.map((c) => c.key);
+
+  const columns: ColumnsType<DrawerServiceRow> = [
+    ...baseColumns.filter((col) => activeCols.includes(String(col.key))),
     {
       title: (
         <span className="flex items-center justify-center gap-1">
           Thao tác
-          <Popover
-            trigger="hover"
-            placement="bottomRight"
-            title={<span className="font-semibold">Cấu hình cột</span>}
-            content={
-              <div className="flex flex-col gap-2 min-w-40">
-                <Checkbox.Group
-                  value={visibleCols}
-                  onChange={(vals) => setVisibleCols(vals as string[])}
-                  className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:ps-1.5!"
-                >
-                  {COLUMN_OPTIONS.map((col) => (
-                    <Checkbox key={col.key} value={col.key}>
-                      {col.label}
-                    </Checkbox>
-                  ))}
-                </Checkbox.Group>
-                <div className="pt-2 border-t border-slate-100 flex justify-center">
-                  <Button
-                    size="small"
-                    onClick={() =>
-                      setVisibleCols(COLUMN_OPTIONS.map((c) => c.key))
-                    }
-                  >
-                    Đặt lại
-                  </Button>
-                </div>
-              </div>
-            }
-          >
-            <SettingOutlined className="cursor-pointer" />
-          </Popover>
+          <ColumnConfigPopover
+            options={colConfigOptions}
+            value={activeCols}
+            onChange={setVisibleCols}
+          />
         </span>
       ),
       key: "actions",
@@ -244,10 +205,7 @@ export function RecordServicesDrawer({
         </div>
       ),
     },
-  ] as ColumnsType<DrawerServiceRow>
-  ).filter(
-    (col) => col.key === "actions" || visibleCols.includes(col.key as string),
-  );
+  ];
 
   return (
     <Drawer
@@ -287,24 +245,19 @@ export function RecordServicesDrawer({
         </div>
       }
     >
-      <div className="customer-info__table-wrap [&_thead_th]:text-center!">
-        <Table<DrawerServiceRow>
-          size="small"
-          bordered
-          pagination={false}
-          dataSource={dataSource}
-          columns={columns}
-          rowKey={(r) => `${r.isDeleted ? "del" : "act"}-${r.key}`}
-          scroll={{ x: "max-content" }}
-          summary={() => (
-            <Table.Summary.Row className="bg-slate-50 font-semibold">
-              <Table.Summary.Cell index={0} colSpan={columns.length}>
-                Tổng cộng
-              </Table.Summary.Cell>
-            </Table.Summary.Row>
-          )}
-        />
-      </div>
+      <AppTable<DrawerServiceRow>
+        className="[&_thead_th]:text-center!"
+        dataSource={dataSource}
+        columns={columns}
+        rowKey={(r) => `${r.isDeleted ? "del" : "act"}-${r.key}`}
+        summary={() => (
+          <Table.Summary.Row className="bg-slate-50 font-semibold">
+            <Table.Summary.Cell index={0} colSpan={columns.length}>
+              Tổng cộng
+            </Table.Summary.Cell>
+          </Table.Summary.Row>
+        )}
+      />
 
       <EditServicesDrawer
         open={editDrawerOpen}

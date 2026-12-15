@@ -6,7 +6,6 @@ import {
   QuestionCircleOutlined,
   ReloadOutlined,
   SaveOutlined,
-  SettingOutlined,
   TeamOutlined,
 } from "@ant-design/icons";
 import {
@@ -15,18 +14,19 @@ import {
   Drawer,
   InputNumber,
   Modal,
-  Popover,
   Select,
   Space,
-  Table,
   Tooltip,
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import {
-  CLINIC_DEPARTMENTS,
-  CLINIC_RECEIVERS,
-  CLINIC_SENDERS,
+import { AppTable } from "@/components/table/AppTable";
+import { ColumnConfigPopover } from "@/components/table/ColumnConfigPopover";
+import { getColumnConfigOptions } from "@/components/table/columnConfig.utils";
+import { clinicService } from "@/features/customers/services/clinicService";
+import type {
+  ClinicReceiverItem,
+  ClinicSenderItem,
 } from "@/features/customers/mocks/clinicStaff.mock";
 import { useRecordStore } from "@/features/customers/store/recordStore";
 import type {
@@ -53,26 +53,6 @@ interface EditableServiceRow extends RecordServiceItem {
   isDeleted: boolean;
 }
 
-const COLUMN_OPTIONS = [
-  { key: "paid", label: "Thu tiền" },
-  { key: "code", label: "Mã ND" },
-  { key: "name", label: "Tên DV" },
-  { key: "price", label: "Đơn giá" },
-  { key: "surcharge", label: "Phụ thu" },
-  { key: "quantity", label: "Số lượng" },
-  { key: "sender", label: "Người gửi" },
-  { key: "senderOrg", label: "Nơi gửi" },
-  { key: "senderDept", label: "Khoa gửi" },
-  { key: "extraDoctor", label: "Bác sĩ bổ sung" },
-  { key: "extraDept", label: "Khoa bổ sung" },
-  { key: "performer", label: "Người thực hiện" },
-  { key: "performDept", label: "Khoa thực hiện" },
-  { key: "technician", label: "Kỹ thuật viên" },
-  { key: "nurse", label: "Điều dưỡng" },
-  { key: "consultant", label: "Tư vấn" },
-  { key: "isDeleted", label: "Xóa logic" },
-];
-
 export function EditServicesDrawer({
   open,
   record,
@@ -91,9 +71,30 @@ export function EditServicesDrawer({
   const [quickTechnician, setQuickTechnician] = useState<string | undefined>(
     undefined,
   );
-  const [visibleCols, setVisibleCols] = useState<string[]>(
-    COLUMN_OPTIONS.map((c) => c.key),
-  );
+  const [visibleCols, setVisibleCols] = useState<string[] | null>(null);
+  const [departments, setDepartments] = useState<
+    { label: string; value: string }[]
+  >([]);
+  const [receivers, setReceivers] = useState<ClinicReceiverItem[]>([]);
+  const [senders, setSenders] = useState<ClinicSenderItem[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    Promise.all([
+      clinicService.fetchDepartments(),
+      clinicService.fetchReceivers(),
+      clinicService.fetchSenders(),
+    ]).then(([depts, recs, snds]) => {
+      if (!active) return;
+      setDepartments(depts);
+      setReceivers(recs);
+      setSenders(snds);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   const syncOnOpen = () => {
     const active = (record?.services || []).map((s) => ({
@@ -211,7 +212,7 @@ export function EditServicesDrawer({
         if (r.isDeleted) return r;
         if (!editAll && r[field] && r[field] !== prevQuickValue) return r;
         if (field === "sender") {
-          const found = CLINIC_SENDERS.find((s) => s.name === value);
+          const found = senders.find((s) => s.name === value);
           return {
             ...r,
             sender: value,
@@ -220,7 +221,7 @@ export function EditServicesDrawer({
           };
         }
         if (field === "extraDoctor") {
-          const found = CLINIC_RECEIVERS.find((s) => s.name === value);
+          const found = receivers.find((s) => s.name === value);
           return {
             ...r,
             extraDoctor: value,
@@ -228,7 +229,7 @@ export function EditServicesDrawer({
           };
         }
         if (field === "performer") {
-          const found = CLINIC_RECEIVERS.find((s) => s.name === value);
+          const found = receivers.find((s) => s.name === value);
           return {
             ...r,
             performer: value,
@@ -256,7 +257,7 @@ export function EditServicesDrawer({
           next.total = Math.round(sub * (1 + (next.vat || 0) / 100));
         }
         if (field === "sender") {
-          const found = CLINIC_SENDERS.find((s) => s.name === value);
+          const found = senders.find((s) => s.name === value);
           next.senderOrg = found?.organization || "";
           next.senderDept = found?.department || "";
         }
@@ -265,7 +266,7 @@ export function EditServicesDrawer({
     );
   };
 
-  const staffOptions = CLINIC_RECEIVERS.map((r) => ({
+  const staffOptions = receivers.map((r) => ({
     label: r.name,
     value: r.name,
     department: r.department,
@@ -284,7 +285,7 @@ export function EditServicesDrawer({
       )}
     </div>
   );
-  const senderOptions = CLINIC_SENDERS.map((s) => ({
+  const senderOptions = senders.map((s) => ({
     label: s.name,
     value: s.name,
     organization: s.organization,
@@ -306,8 +307,7 @@ export function EditServicesDrawer({
   );
   const isPaid = record?.paymentStatus === "paid";
 
-  const columns: ColumnsType<EditableServiceRow> = (
-    [
+  const baseColumns: ColumnsType<EditableServiceRow> = [
       {
         title: "Thu tiền",
         key: "paid",
@@ -451,7 +451,7 @@ export function EditServicesDrawer({
             placeholder="Khoa bổ sung"
             className="w-full"
             value={v}
-            options={CLINIC_DEPARTMENTS}
+            options={departments}
             onChange={(val) => updateRowField(r.key, "extraDept", val)}
           />
         ),
@@ -492,7 +492,7 @@ export function EditServicesDrawer({
             placeholder="Khoa thực hiện"
             className="w-full"
             value={v}
-            options={CLINIC_DEPARTMENTS}
+            options={departments}
             onChange={(val) => updateRowField(r.key, "performDept", val)}
           />
         ),
@@ -590,40 +590,22 @@ export function EditServicesDrawer({
           </span>
         ),
       },
-      {
+  ];
+
+  const colConfigOptions = getColumnConfigOptions(baseColumns, ["total", "settings"]);
+  const activeCols = visibleCols ?? colConfigOptions.map((c) => c.key);
+
+  const columns: ColumnsType<EditableServiceRow> = [
+    ...baseColumns.filter(
+      (col) => col.key === "total" || activeCols.includes(String(col.key)),
+    ),
+    {
         title: (
-          <Popover
-            trigger="hover"
-            placement="bottomRight"
-            title={<span className="font-semibold">Cấu hình cột</span>}
-            content={
-              <div className="flex flex-col gap-2 min-w-[170px] max-h-[280px] overflow-y-auto">
-                <Checkbox.Group
-                  value={visibleCols}
-                  onChange={(vals) => setVisibleCols(vals as string[])}
-                  className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:ps-1.5!"
-                >
-                  {COLUMN_OPTIONS.map((col) => (
-                    <Checkbox key={col.key} value={col.key}>
-                      {col.label}
-                    </Checkbox>
-                  ))}
-                </Checkbox.Group>
-                <div className="pt-2 border-t border-slate-100 flex justify-center">
-                  <Button
-                    size="small"
-                    onClick={() =>
-                      setVisibleCols(COLUMN_OPTIONS.map((c) => c.key))
-                    }
-                  >
-                    Đặt lại
-                  </Button>
-                </div>
-              </div>
-            }
-          >
-            <SettingOutlined className="cursor-pointer" />
-          </Popover>
+          <ColumnConfigPopover
+            options={colConfigOptions}
+            value={activeCols}
+            onChange={setVisibleCols}
+          />
         ),
         key: "settings",
         width: 40,
@@ -631,13 +613,7 @@ export function EditServicesDrawer({
         fixed: "right" as const,
         render: () => null,
       },
-    ] as ColumnsType<EditableServiceRow>
-  ).filter(
-    (col) =>
-      col.key === "settings" ||
-      col.key === "total" ||
-      visibleCols.includes(col.key as string),
-  );
+  ];
 
   return (
     <Drawer
@@ -821,17 +797,12 @@ export function EditServicesDrawer({
           </div>
 
           {/* Bảng danh sách dịch vụ */}
-          <div className="customer-info__table-wrap [&_thead_th]:text-center!">
-            <Table<EditableServiceRow>
-              size="small"
-              bordered
-              pagination={false}
-              dataSource={rows}
-              columns={columns}
-              rowKey={(r) => r.key}
-              scroll={{ x: "max-content" }}
-            />
-          </div>
+          <AppTable<EditableServiceRow>
+            className="[&_thead_th]:text-center! [&_.ant-select-selection-placeholder]:text-center! [&_.ant-select-selection-placeholder]:w-full"
+            dataSource={rows}
+            columns={columns}
+            rowKey={(r) => r.key}
+          />
         </div>
       </div>
     </Drawer>

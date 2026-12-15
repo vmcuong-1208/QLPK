@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dayjs from "dayjs";
 import {
   DeleteOutlined,
@@ -6,19 +6,14 @@ import {
   ExclamationCircleFilled,
   PlusOutlined,
   ReloadOutlined,
-  SettingOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import {
   Avatar,
   Button,
-  Checkbox,
   DatePicker,
   Input,
   Modal,
-  Pagination,
-  Popover,
-  Table,
   Tag,
   Tooltip,
   message,
@@ -28,6 +23,10 @@ import {
   type CustomerRecord,
   useCustomerStore,
 } from "@/features/customers/store/customerStore";
+import { customerService } from "@/features/customers/services/customerService";
+import { AppTable } from "@/components/table/AppTable";
+import { ColumnConfigPopover } from "@/components/table/ColumnConfigPopover";
+import { getColumnConfigOptions } from "@/components/table/columnConfig.utils";
 import { ColumnFilterPopover } from "@/components/table/ColumnFilterPopover";
 import {
   type ColumnFilterState,
@@ -39,17 +38,6 @@ import "./CustomerInfoPage.scss";
 
 const { RangePicker } = DatePicker;
 
-const COLUMN_OPTIONS = [
-  { key: "fullName", label: "Tên Khách hàng" },
-  { key: "gender", label: "Giới tính" },
-  { key: "dob", label: "Ngày sinh" },
-  { key: "phone", label: "Điện thoại" },
-  { key: "age", label: "Tuổi" },
-  { key: "address", label: "Địa chỉ" },
-  { key: "email", label: "Email" },
-  { key: "registeredAt", label: "Đăng ký" },
-];
-
 export function CustomerInfoPage() {
   const [searchText, setSearchText] = useState("");
   const [dateRange, setDateRange] = useState<
@@ -57,13 +45,31 @@ export function CustomerInfoPage() {
   >([dayjs(), dayjs()]);
   const { customers, addCustomer, updateCustomer, deleteCustomer } =
     useCustomerStore();
+  const [fetchedCustomers, setFetchedCustomers] = useState<CustomerRecord[]>(
+    [],
+  );
+  const [loading, setLoading] = useState(true);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    let active = true;
+    customerService
+      .fetchCustomers()
+      .then((data) => {
+        if (active) setFetchedCustomers(data);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [customers]);
   const [editingCustomer, setEditingCustomer] = useState<CustomerRecord | null>(
     null,
   );
   const [currentPage, setCurrentPage] = useState(1);
-  const [visibleColumns, setVisibleColumns] = useState<string[]>(
-    COLUMN_OPTIONS.map((c) => c.key),
-  );
+  const [visibleColumns, setVisibleColumns] = useState<string[] | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [recordDrawerOpen, setRecordDrawerOpen] = useState(false);
   const [lastSavedCustomerName, setLastSavedCustomerName] = useState("");
@@ -74,7 +80,7 @@ export function CustomerInfoPage() {
   const setColFilter = (key: string, next: ColumnFilterState) =>
     setColFilters((prev) => ({ ...prev, [key]: next }));
 
-  const filteredCustomers = customers.filter((item) => {
+  const filteredCustomers = fetchedCustomers.filter((item) => {
     const keyword = searchText.trim().toLowerCase();
     const patientCode = (
       item.patientCode || `PT${item.key.slice(-8)}`
@@ -108,7 +114,7 @@ export function CustomerInfoPage() {
     return matchesSearch && matchesDate && matchesColFilters;
   });
 
-  const columns: ColumnsType<CustomerRecord> = [
+  const baseColumns: ColumnsType<CustomerRecord> = [
     {
       title: "Tên khách hàng",
       dataIndex: "fullName",
@@ -120,7 +126,7 @@ export function CustomerInfoPage() {
             size={36}
             src={record.avatarUrl}
             icon={!record.avatarUrl ? <UserOutlined /> : undefined}
-            className="shrink-0 !bg-slate-400"
+            className="shrink-0 bg-slate-400!"
           />
           <div className="min-w-0">
             <div className="font-semibold text-slate-800 text-sm leading-tight truncate">
@@ -147,7 +153,7 @@ export function CustomerInfoPage() {
       width: 110,
       render: (gender: string) =>
         gender ? (
-          <Tag color="blue" className="!rounded-full !px-2.5 !m-0">
+          <Tag color="blue" className="rounded-full! px-2.5! m-0!">
             {gender}
           </Tag>
         ) : null,
@@ -212,42 +218,27 @@ export function CustomerInfoPage() {
     },
     { title: "Đăng ký", dataIndex: "registeredAt", key: "registeredAt", width: 110 },
     { title: "", key: "spacer" },
+  ];
+
+  const colConfigOptions = getColumnConfigOptions(baseColumns, [
+    "spacer",
+    "actions",
+  ]);
+  const activeCols = visibleColumns ?? colConfigOptions.map((c) => c.key);
+
+  const columns: ColumnsType<CustomerRecord> = [
+    ...baseColumns.filter(
+      (col) => col.key === "spacer" || activeCols.includes(String(col.key)),
+    ),
     {
       title: (
         <span className="flex items-center justify-center gap-1">
           Thao tác
-          <Popover
-            trigger="hover"
-            placement="bottomRight"
-            title={<span className="font-semibold">Cấu hình cột</span>}
-            content={
-              <div className="flex flex-col gap-2 min-w-[160px]">
-                <Checkbox.Group
-                  value={visibleColumns}
-                  onChange={(vals) => setVisibleColumns(vals as string[])}
-                  className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:!ps-1.5"
-                >
-                  {COLUMN_OPTIONS.map((col) => (
-                    <Checkbox key={col.key} value={col.key}>
-                      {col.label}
-                    </Checkbox>
-                  ))}
-                </Checkbox.Group>
-                <div className="pt-2 border-t border-slate-100 flex justify-center">
-                  <Button
-                    size="small"
-                    onClick={() =>
-                      setVisibleColumns(COLUMN_OPTIONS.map((c) => c.key))
-                    }
-                  >
-                    Đặt lại
-                  </Button>
-                </div>
-              </div>
-            }
-          >
-            <SettingOutlined className="cursor-pointer" />
-          </Popover>
+          <ColumnConfigPopover
+            options={colConfigOptions}
+            value={activeCols}
+            onChange={setVisibleColumns}
+          />
         </span>
       ),
       key: "actions",
@@ -261,7 +252,7 @@ export function CustomerInfoPage() {
               shape="circle"
               size="small"
               icon={<EditOutlined />}
-              className="!text-blue-500 !border-blue-400 hover:!bg-blue-50"
+              className="text-blue-500! border-blue-400! hover:bg-blue-50!"
               onClick={() => {
                 setEditingCustomer(record);
                 setDrawerOpen(true);
@@ -302,12 +293,7 @@ export function CustomerInfoPage() {
         </div>
       ),
     },
-  ].filter(
-    (col) =>
-      col.key === "spacer" ||
-      col.key === "actions" ||
-      visibleColumns.includes(col.key as string),
-  );
+  ];
 
   return (
     <div className="customer-info">
@@ -349,25 +335,22 @@ export function CustomerInfoPage() {
         </div>
       </div>
 
-      <div className="customer-info__table-wrap">
-        <Table<CustomerRecord>
-          size="small"
-          columns={columns}
-          dataSource={filteredCustomers}
-          locale={{ emptyText: "Không có dữ liệu" }}
-          pagination={false}
-          scroll={{ x: "max-content" }}
-        />
-        <div className="px-4 py-2 flex justify-end border-t border-slate-100">
-          <Pagination
-            current={currentPage}
-            pageSize={10}
-            total={Math.max(filteredCustomers.length, 1)}
-            onChange={(page) => setCurrentPage(page)}
-            showSizeChanger={false}
-          />
-        </div>
-      </div>
+      <AppTable<CustomerRecord>
+        loading={loading}
+        columns={columns}
+        dataSource={filteredCustomers}
+        rowKey="key"
+        locale={{ emptyText: "Không có dữ liệu" }}
+        pagination={{
+          current: currentPage,
+          pageSize,
+          total: filteredCustomers.length,
+          onChange: (page, nextPageSize) => {
+            setCurrentPage(page);
+            setPageSize(nextPageSize);
+          },
+        }}
+      />
 
       <CustomerFormDrawer
         open={drawerOpen}

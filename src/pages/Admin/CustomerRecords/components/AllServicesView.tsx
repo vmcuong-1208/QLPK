@@ -1,29 +1,29 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dayjs from "dayjs";
 import {
   DeleteOutlined,
   DollarOutlined,
   EditOutlined,
   ExclamationCircleFilled,
-  SettingOutlined,
 } from "@ant-design/icons";
 import {
   Button,
   Checkbox,
   Modal,
-  Pagination,
-  Popover,
-  Select,
   Table,
   Tag,
   Tooltip,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useRecordStore } from "@/features/customers/store/recordStore";
+import { recordService } from "@/features/customers/services/recordService";
 import type {
   MedicalRecord,
   RecordServiceItem,
 } from "@/features/customers/types/record.types";
+import { AppTable } from "@/components/table/AppTable";
+import { ColumnConfigPopover } from "@/components/table/ColumnConfigPopover";
+import { getColumnConfigOptions } from "@/components/table/columnConfig.utils";
 import { ColumnFilterPopover } from "@/components/table/ColumnFilterPopover";
 import {
   type ColumnFilterState,
@@ -53,36 +53,6 @@ interface AllServiceRow extends RecordServiceItem {
   outsource: boolean;
 }
 
-const SERVICE_TABLE_COLS = [
-  { key: "paid", label: "Phí" },
-  { key: "recordCode", label: "Mã hồ sơ" },
-  { key: "customerName", label: "Tên Khách hàng" },
-  { key: "name", label: "Dịch vụ" },
-  { key: "groupName", label: "Nhóm DV" },
-  { key: "unit", label: "ĐVT" },
-  { key: "price", label: "Đơn giá" },
-  { key: "surcharge", label: "Phụ thu" },
-  { key: "vat", label: "VAT (%)" },
-  { key: "quantity", label: "SL" },
-  { key: "total", label: "Thành tiền" },
-  { key: "performer", label: "Người thực hiện" },
-  { key: "sender", label: "Người gửi" },
-  { key: "senderOrg", label: "Nơi gửi" },
-  { key: "senderDept", label: "Khoa gửi" },
-  { key: "salesStaff", label: "NV kinh doanh" },
-  { key: "technician", label: "KTV" },
-  { key: "nurse", label: "Điều dưỡng" },
-  { key: "extraDoctor", label: "Bác sĩ bổ sung" },
-  { key: "extraDept", label: "Khoa bổ sung" },
-  { key: "package", label: "Gói dịch vụ" },
-  { key: "regimen", label: "Liệu trình" },
-  { key: "regimenGroup", label: "Nhóm liệu trình" },
-  { key: "code", label: "Mã dịch vụ" },
-  { key: "confirmTime", label: "Giờ xác nhận" },
-  { key: "creator", label: "Người tạo" },
-  { key: "outsource", label: "Thuê ngoài" },
-];
-
 export function AllServicesView({
   searchText,
   dateRange,
@@ -90,11 +60,26 @@ export function AllServicesView({
   onEditRecord,
 }: AllServicesViewProps) {
   const { records, updateRecord } = useRecordStore();
+  const [fetchedRecords, setFetchedRecords] = useState<MedicalRecord[]>([]);
+  const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    let active = true;
+    recordService
+      .fetchAllServices()
+      .then((data) => {
+        if (active) setFetchedRecords(data);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [records]);
   const [pageSize, setPageSize] = useState(100);
-  const [visibleCols, setVisibleCols] = useState<string[]>(
-    SERVICE_TABLE_COLS.map((c) => c.key),
-  );
+  const [visibleCols, setVisibleCols] = useState<string[] | null>(null);
   const [colFilters, setColFilters] = useState<
     Record<string, ColumnFilterState | undefined>
   >({});
@@ -104,7 +89,7 @@ export function AllServicesView({
     setCurrentPage(1);
   };
 
-  const allRows: AllServiceRow[] = records.flatMap((rec) => {
+  const allRows: AllServiceRow[] = fetchedRecords.flatMap((rec) => {
     const active = (rec.services || []).map((s, idx) => ({
       ...s,
       rowKey: `${rec.key}-act-${s.key}-${idx}`,
@@ -201,8 +186,7 @@ export function AllServicesView({
     });
   };
 
-  const columns: ColumnsType<AllServiceRow> = (
-    [
+  const baseColumns: ColumnsType<AllServiceRow> = [
       {
         title: "Phí",
         key: "paid",
@@ -380,42 +364,22 @@ export function AllServicesView({
         width: 90,
         render: (v: boolean) => <Checkbox checked={v} />,
       },
-      {
+  ];
+
+  const colConfigOptions = getColumnConfigOptions(baseColumns);
+  const activeCols = visibleCols ?? colConfigOptions.map((c) => c.key);
+
+  const columns: ColumnsType<AllServiceRow> = [
+    ...baseColumns.filter((col) => activeCols.includes(String(col.key))),
+    {
         title: (
           <span className="flex items-center justify-center gap-1">
             Thao tác
-            <Popover
-              trigger="hover"
-              placement="bottomRight"
-              title={<span className="font-semibold">Cấu hình cột</span>}
-              content={
-                <div className="flex flex-col gap-2 min-w-[170px] max-h-[280px] overflow-y-auto">
-                  <Checkbox.Group
-                    value={visibleCols}
-                    onChange={(vals) => setVisibleCols(vals as string[])}
-                    className="flex flex-col gap-0.5 [&_.ant-checkbox+span]:ps-1.5!"
-                  >
-                    {SERVICE_TABLE_COLS.map((col) => (
-                      <Checkbox key={col.key} value={col.key}>
-                        {col.label}
-                      </Checkbox>
-                    ))}
-                  </Checkbox.Group>
-                  <div className="pt-2 border-t border-slate-100 flex justify-center">
-                    <Button
-                      size="small"
-                      onClick={() =>
-                        setVisibleCols(SERVICE_TABLE_COLS.map((c) => c.key))
-                      }
-                    >
-                      Đặt lại
-                    </Button>
-                  </div>
-                </div>
-              }
-            >
-              <SettingOutlined className="cursor-pointer" />
-            </Popover>
+            <ColumnConfigPopover
+              options={colConfigOptions}
+              value={activeCols}
+              onChange={setVisibleCols}
+            />
           </span>
         ),
         key: "actions",
@@ -489,10 +453,7 @@ export function AllServicesView({
           </div>
         ),
       },
-    ] as ColumnsType<AllServiceRow>
-  ).filter(
-    (col) => col.key === "actions" || visibleCols.includes(col.key as string),
-  );
+  ];
 
   const sumPrice = filteredRows.reduce((s, r) => s + r.price, 0);
   const sumSurcharge = filteredRows.reduce((s, r) => s + r.surcharge, 0);
@@ -500,73 +461,56 @@ export function AllServicesView({
   const sumTotal = filteredRows.reduce((s, r) => s + r.total, 0);
 
   return (
-    <div className="customer-info__table-wrap [&_thead_th]:text-left!">
-      <Table<AllServiceRow>
-        size="small"
-        bordered
-        pagination={false}
-        dataSource={pagedRows}
-        columns={columns}
-        rowKey="rowKey"
-        scroll={{ x: "max-content" }}
-        summary={() => (
-          <Table.Summary.Row className="bg-blue-600 text-white font-semibold">
-            {columns.map((col, idx) => {
-              if (col.key === "price") {
-                return (
-                  <Table.Summary.Cell key={col.key} index={idx}>
-                    {sumPrice.toLocaleString("en-US")}
-                  </Table.Summary.Cell>
-                );
-              }
-              if (col.key === "surcharge") {
-                return (
-                  <Table.Summary.Cell key={col.key} index={idx}>
-                    {sumSurcharge.toLocaleString("en-US")}
-                  </Table.Summary.Cell>
-                );
-              }
-              if (col.key === "quantity") {
-                return (
-                  <Table.Summary.Cell key={col.key} index={idx} align="right">
-                    {sumQty}
-                  </Table.Summary.Cell>
-                );
-              }
-              if (col.key === "total") {
-                return (
-                  <Table.Summary.Cell key={col.key} index={idx}>
-                    {sumTotal.toLocaleString("en-US")}
-                  </Table.Summary.Cell>
-                );
-              }
-              return <Table.Summary.Cell key={String(col.key)} index={idx} />;
-            })}
-          </Table.Summary.Row>
-        )}
-      />
-
-      <div className="flex items-center justify-end gap-3 py-3 pr-3">
-        <Select
-          value={pageSize}
-          onChange={(val) => {
-            setPageSize(val);
-            setCurrentPage(1);
-          }}
-          options={[20, 50, 100, 200, 500].map((v) => ({
-            value: v,
-            label: String(v),
-          }))}
-          style={{ width: 76 }}
-        />
-        <Pagination
-          current={currentPage}
-          pageSize={pageSize}
-          total={Math.max(filteredRows.length, 1)}
-          onChange={(page) => setCurrentPage(page)}
-          showSizeChanger={false}
-        />
-      </div>
-    </div>
+    <AppTable<AllServiceRow>
+      className="[&_thead_th]:text-left!"
+      loading={loading}
+      dataSource={pagedRows}
+      columns={columns}
+      rowKey="rowKey"
+      pagination={{
+        current: currentPage,
+        pageSize,
+        total: filteredRows.length,
+        onChange: (page, nextPageSize) => {
+          setCurrentPage(page);
+          setPageSize(nextPageSize);
+        },
+      }}
+      summary={() => (
+        <Table.Summary.Row className="bg-blue-600 text-white font-semibold">
+          {columns.map((col, idx) => {
+            if (col.key === "price") {
+              return (
+                <Table.Summary.Cell key={col.key} index={idx}>
+                  {sumPrice.toLocaleString("en-US")}
+                </Table.Summary.Cell>
+              );
+            }
+            if (col.key === "surcharge") {
+              return (
+                <Table.Summary.Cell key={col.key} index={idx}>
+                  {sumSurcharge.toLocaleString("en-US")}
+                </Table.Summary.Cell>
+              );
+            }
+            if (col.key === "quantity") {
+              return (
+                <Table.Summary.Cell key={col.key} index={idx} align="right">
+                  {sumQty}
+                </Table.Summary.Cell>
+              );
+            }
+            if (col.key === "total") {
+              return (
+                <Table.Summary.Cell key={col.key} index={idx}>
+                  {sumTotal.toLocaleString("en-US")}
+                </Table.Summary.Cell>
+              );
+            }
+            return <Table.Summary.Cell key={String(col.key)} index={idx} />;
+          })}
+        </Table.Summary.Row>
+      )}
+    />
   );
 }

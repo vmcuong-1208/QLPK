@@ -116,7 +116,7 @@ export function CustomerQuickModal({
       closable={false}
       centered
       width={450}
-      className="[&_.ant-modal-container]:!p-0 [&_.ant-modal-container]:!rounded-3xl [&_.ant-modal-container]:overflow-hidden [&_.ant-modal-content]:!p-0 [&_.ant-modal-content]:!rounded-3xl [&_.ant-modal-content]:overflow-hidden"
+      className="[&_.ant-modal-container]:p-0! [&_.ant-modal-container]:rounded-3xl! [&_.ant-modal-container]:overflow-hidden [&_.ant-modal-content]:p-0! [&_.ant-modal-content]:rounded-3xl! [&_.ant-modal-content]:overflow-hidden"
       styles={{
         body: { padding: 0 },
       }}

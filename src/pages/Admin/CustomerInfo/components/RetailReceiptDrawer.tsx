@@ -23,7 +23,8 @@ import {
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { CLINIC_RECEIVERS } from "@/features/customers/mocks/clinicStaff.mock";
+import { clinicService } from "@/features/customers/services/clinicService";
+import type { ClinicReceiverItem } from "@/features/customers/mocks/clinicStaff.mock";
 import { useRecordStore } from "@/features/customers/store/recordStore";
 import type {
   MedicalRecord,
@@ -58,6 +59,18 @@ export function RetailReceiptDrawer({
   const [cashPaid, setCashPaid] = useState<number>(0);
   const [bankPaid, setBankPaid] = useState<number>(0);
   const [bankModalOpen, setBankModalOpen] = useState(false);
+  const [receivers, setReceivers] = useState<ClinicReceiverItem[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    clinicService.fetchReceivers().then((data) => {
+      if (active) setReceivers(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
   const [rows, setRows] = useState<ReceiptServiceRow[]>([]);
 
   const buildInitialRows = (services: RecordServiceItem[] = []) =>
@@ -431,7 +444,7 @@ export function RetailReceiptDrawer({
     },
   ];
 
-  const staffOptions = CLINIC_RECEIVERS.map((r) => ({
+  const staffOptions = receivers.map((r) => ({
     label: r.name,
     value: r.name,
   }));
