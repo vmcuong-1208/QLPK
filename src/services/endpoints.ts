@@ -26,4 +26,13 @@ export const ENDPOINTS = {
     STATS: "/dashboard/stats",
     MONTHLY_FINANCE: "/dashboard/monthly-finance",
   },
+  HISWEB: {
+    SEARCH_SAMPLE_FORM: "/HISWEB/search-sample-form",
+    UPSERT_SAMPLE_FORM: "/HISWEB/upsert-sample-form",
+    DELETE_SAMPLE_FORM: "/HISWEB/delete-sample-form",
+    SEARCH_SAMPLE_FORM_ITEM: "/HISWEB/search-sample-form-item",
+    UPSERT_SAMPLE_FORM_ITEM: "/HISWEB/upsert-sample-form-item",
+    DELETE_SAMPLE_FORM_ITEM: "/HISWEB/delete-sample-form-item",
+    SEARCH_PRODUCT: "/HISWEB/search-product",
+  },
 } as const;

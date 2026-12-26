@@ -3,6 +3,7 @@ import {
   CloseOutlined,
   HomeOutlined,
   LogoutOutlined,
+  MedicineBoxOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   ReloadOutlined,
@@ -30,6 +31,7 @@ import { useAuthStore } from "@/features/auth/store/authStore";
 import { dashboardService } from "@/features/dashboard/services/dashboardService";
 import { CustomerInfoPage } from "./CustomerInfo/CustomerInfoPage";
 import { CustomerRecordsPage } from "./CustomerRecords/CustomerRecordsPage";
+import { MedicationManagementPage } from "./MedicationManagement/MedicationManagementPage";
 import "./AdminPage.scss";
 
 const { Sider, Header, Content } = Layout;
@@ -47,6 +49,10 @@ const SCREEN_META: Record<string, { title: string; breadcrumb?: string }> = {
   "customer-records": {
     title: "Hồ sơ khách hàng",
     breadcrumb: "Quản trị khách hàng > Hồ sơ khách hàng",
+  },
+  "medication-templates": {
+    title: "Xuất mẫu",
+    breadcrumb: "Quản trị thuốc > Xuất mẫu",
   },
 };
 
@@ -84,6 +90,9 @@ export function AdminPage() {
     }
     if (key === "customer-records") {
       return <CustomerRecordsPage />;
+    }
+    if (key === "medication-templates") {
+      return <MedicationManagementPage />;
     }
     return (
       <>
@@ -192,6 +201,27 @@ export function AdminPage() {
               },
             ]}
           />
+        ) : key === "medication-templates" ? (
+          <Breadcrumb
+            className="inline-flex whitespace-nowrap [&>ol]:flex-nowrap [&>ol]:items-center"
+            separator=">"
+            items={[
+              {
+                title: (
+                  <span className="hidden xl:inline text-slate-500 font-medium">
+                    Quản trị thuốc
+                  </span>
+                ),
+              },
+              {
+                title: (
+                  <span className="admin-layout__header-title hidden sm:inline">
+                    Xuất mẫu
+                  </span>
+                ),
+              },
+            ]}
+          />
         ) : (
           <span className="admin-layout__header-title hidden md:inline whitespace-nowrap">
             Trang chủ
@@ -210,10 +240,32 @@ export function AdminPage() {
             setSearchModalOpen(true);
           }}
         />
+
+        {key === "medication-templates" && (
+          <div className="hidden lg:flex items-center gap-1 ml-2 shrink-0">
+            {["Danh mục thuốc", "Hệ thống kho", "Xuất mẫu", "Đường dùng"].map(
+              (label) => {
+                const isActive = label === "Xuất mẫu";
+                return (
+                  <div
+                    key={label}
+                    className={`px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-[#2f6fdf] text-white font-semibold"
+                        : "bg-transparent text-slate-700 hover:bg-slate-100 font-normal"
+                    }`}
+                  >
+                    {label}
+                  </div>
+                );
+              },
+            )}
+          </div>
+        )}
       </div>
 
       <div className="admin-layout__header-right shrink-0">
-        {key !== "customer-records" && (
+        {key !== "customer-records" && key !== "medication-templates" && (
           <Button
             shape="round"
             icon={<ReloadOutlined />}
@@ -285,6 +337,29 @@ export function AdminPage() {
                         label: "Hồ sơ khách hàng",
                       },
                     ],
+              },
+              {
+                key: "medications-group",
+                icon: <MedicineBoxOutlined style={{ color: "#1677ff" }} />,
+                label: "Quản trị thuốc",
+                children: [
+                  {
+                    key: "medication-templates",
+                    label: "Thuốc",
+                  },
+                  {
+                    key: "med-main-warehouse",
+                    label: "Tổng kho thuốc",
+                  },
+                  {
+                    key: "med-station-warehouse",
+                    label: "Kho trạm thuốc",
+                  },
+                  {
+                    key: "med-sync-data",
+                    label: "Dữ liệu liên thông",
+                  },
+                ],
               },
             ]}
           />

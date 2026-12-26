@@ -165,7 +165,7 @@ export function CustomerInfoPage() {
           values={customers.map((c) => c.dob)}
           value={colFilters.dob}
           onChange={(next) => setColFilter("dob", next)}
-        />
+        />                                                                                                                                                                                                                                                                                                                                                                                                                                                      
       ),
       dataIndex: "dob",
       key: "dob",

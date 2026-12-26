@@ -30,6 +30,9 @@ async function request<T>(
 
   const requestHeaders: HeadersInit = {
     "Content-Type": "application/json",
+    module: "FM_HISWEB",
+    server_id: "A002",
+    dcom_id: "A002",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...headers,
   };
