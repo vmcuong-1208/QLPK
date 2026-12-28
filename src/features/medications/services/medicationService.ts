@@ -1,12 +1,10 @@
 import { apiClient } from "@/services/apiClient";
 import { ENDPOINTS } from "@/services/endpoints";
 import type { IResponse } from "@/types/api.types";
-import { MEDICATION_TEMPLATES_MOCK } from "../mocks/medication.mock";
 import type {
   DeleteSampleFormItemPayload,
   DeleteSampleFormPayload,
   ProductDto,
-  SampleForm,
   SampleFormDto,
   SampleFormItemDto,
   SearchProductParams,
@@ -24,15 +22,11 @@ function buildQueryString(params?: object): string {
       searchParams.append(key, String(value));
     }
   });
-  const qs = searchParams.toString();
-  return qs ? `?${qs}` : "";
+  const query = searchParams.toString();
+  return query ? `?${query}` : "";
 }
 
 export const medicationService = {
-  async fetchTemplates(): Promise<SampleForm[]> {
-    return MEDICATION_TEMPLATES_MOCK;
-  },
-
   async searchSampleForms(params?: SearchSampleFormParams) {
     const query = buildQueryString(params);
     return await apiClient.get<IResponse<SampleFormDto[]>>(

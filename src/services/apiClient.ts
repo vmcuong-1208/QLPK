@@ -23,7 +23,7 @@ async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const { body, headers, timeoutMs = 10000, ...rest } = options;
-  const { token, logout } = useAuthStore.getState();
+  const { logout } = useAuthStore.getState();
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -31,9 +31,9 @@ async function request<T>(
   const requestHeaders: HeadersInit = {
     "Content-Type": "application/json",
     module: "FM_HISWEB",
-    server_id: "A002",
+    server_id: "LTC_451",
     dcom_id: "A002",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    // ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...headers,
   };
 

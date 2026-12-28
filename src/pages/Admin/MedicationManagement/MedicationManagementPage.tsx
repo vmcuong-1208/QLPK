@@ -30,7 +30,10 @@ import type {
 } from "@/features/medications/types/medication.types";
 import "../CustomerInfo/CustomerInfoPage.scss";
 
-function mapSampleFormItem(item: SampleFormItemDto, index: number): SampleFormItem {
+function mapSampleFormItem(
+  item: SampleFormItemDto,
+  index: number,
+): SampleFormItem {
   return {
     key: item.product_id,
     stt: item.num_ord ?? index + 1,
@@ -65,6 +68,7 @@ export function MedicationManagementPage() {
   const [editingTemplate, setEditingTemplate] = useState<SampleForm | null>(
     null,
   );
+  const [formDrawerOpen, setFormDrawerOpen] = useState(false);
 
   const loadTemplates = useCallback(
     async (page = currentPage, size = pageSize, keyword = appliedSearch) => {
@@ -80,11 +84,20 @@ export function MedicationManagementPage() {
           const mapped = res.data.map(mapSampleForm);
           setTemplates(mapped);
           setTotalTemplates(res.pagination?.total ?? mapped.length);
-          setSelectedId((prev) =>
-            prev && mapped.some((t) => t.key === prev)
-              ? prev
-              : mapped[0]?.key || "",
-          );
+
+          let isExist = false;
+          for (const item of mapped) {
+            if (item.key === selectedId) {
+              isExist = true;
+              break;
+            }
+          }
+
+          if (isExist) {
+            setSelectedId(selectedId);
+          } else {
+            setSelectedId(mapped.length > 0 ? mapped[0].key : "");
+          }
         } else {
           message.error(res.message || "Không tải được danh sách đơn mẫu");
         }
@@ -140,11 +153,20 @@ export function MedicationManagementPage() {
           const mapped = res.data.map(mapSampleForm);
           setTemplates(mapped);
           setTotalTemplates(res.pagination?.total ?? mapped.length);
-          setSelectedId((prev) =>
-            prev && mapped.some((t) => t.key === prev)
-              ? prev
-              : mapped[0]?.key || "",
-          );
+
+          let isExist = false;
+          for (const item of mapped) {
+            if (item.key === selectedId) {
+              isExist = true;
+              break;
+            }
+          }
+
+          if (isExist) {
+            setSelectedId(selectedId);
+          } else {
+            setSelectedId(mapped.length > 0 ? mapped[0].key : "");
+          }
         } else {
           message.error(res.message || "Không tải được danh sách đơn mẫu");
         }
@@ -251,13 +273,6 @@ export function MedicationManagementPage() {
 
   const columns: ColumnsType<SampleFormItem> = [
     {
-      title: "STT",
-      dataIndex: "stt",
-      key: "stt",
-      width: 65,
-      align: "center",
-    },
-    {
       title: "Mã SP",
       dataIndex: "productCode",
       key: "productCode",
@@ -361,7 +376,10 @@ export function MedicationManagementPage() {
                 block
                 icon={<PlusOutlined />}
                 className="font-semibold!"
-                onClick={() => message.info("Chức năng thêm mới đơn mẫu")}
+                onClick={() => {
+                  setEditingTemplate(null);
+                  setFormDrawerOpen(true);
+                }}
               >
                 Thêm mới
               </Button>
@@ -420,15 +438,16 @@ export function MedicationManagementPage() {
                             size="small"
                             icon={<EditOutlined />}
                             className="!text-blue-500 !border-blue-400 hover:!bg-blue-50"
-                            onClick={() =>
+                            onClick={() => {
                               setEditingTemplate({
                                 ...tpl,
                                 items:
                                   tpl.key === selectedTemplate?.key
                                     ? selectedItems
                                     : tpl.items,
-                              })
-                            }
+                              });
+                              setFormDrawerOpen(true);
+                            }}
                           />
                         </Tooltip>
                         <Tooltip title="Xóa">
@@ -475,7 +494,6 @@ export function MedicationManagementPage() {
         )}
       </div>
 
-      {/* Cột phải: Chi tiết đơn mẫu đang chọn */}
       <div className="flex-1 min-w-0 bg-white border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200">
           <h2 className="text-base font-bold text-slate-800 m-0">
@@ -505,9 +523,12 @@ export function MedicationManagementPage() {
       </div>
 
       <SampleFormEditDrawer
-        open={Boolean(editingTemplate)}
+        open={formDrawerOpen}
         sampleForm={editingTemplate}
-        onClose={() => setEditingTemplate(null)}
+        onClose={() => {
+          setFormDrawerOpen(false);
+          setEditingTemplate(null);
+        }}
         onSave={(updated) => {
           setTemplates((prev) =>
             prev.map((tpl) => (tpl.key === updated.key ? updated : tpl)),

@@ -24,12 +24,14 @@ import type {
   SampleForm,
   SampleFormItem,
 } from "@/features/medications/types/medication.types";
+import type { MockProductCatalogItem } from "@/features/medications/mocks/product.mock";
+import { ProductPickerModal } from "./ProductPickerModal";
 
 interface SampleFormEditDrawerProps {
   open: boolean;
   sampleForm: SampleForm | null;
   onClose: () => void;
-  onSave: (updated: SampleForm) => void;
+  onSave: (saved: SampleForm, isNew: boolean) => void;
 }
 
 export function SampleFormEditDrawer({
@@ -38,29 +40,45 @@ export function SampleFormEditDrawer({
   onClose,
   onSave,
 }: SampleFormEditDrawerProps) {
+  const isEdit = Boolean(sampleForm);
   const [form] = Form.useForm();
   const [items, setItems] = useState<SampleFormItem[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const resetToInitial = () => {
-    if (!sampleForm) return;
-    form.setFieldsValue({
-      name: sampleForm.name,
-      code: sampleForm.code || "",
-    });
-    setItems(sampleForm.items.map((item) => ({ ...item })));
+    form.resetFields();
+    if (sampleForm) {
+      form.setFieldsValue({
+        name: sampleForm.name,
+        code: sampleForm.code || "",
+      });
+      setItems(sampleForm.items.map((item) => ({ ...item })));
+    } else {
+      setItems([]);
+    }
   };
 
   const handleSave = () => {
-    if (!sampleForm) return;
     form.validateFields().then((values) => {
-      const updated: SampleForm = {
-        ...sampleForm,
-        name: (values.name || "").trim(),
-        code: (values.code || "").trim(),
-        items,
-      };
-      onSave(updated);
-      message.success("Cập nhật đơn mẫu thành công!");
+      const saved: SampleForm = sampleForm
+        ? {
+            ...sampleForm,
+            name: (values.name || "").trim(),
+            code: (values.code || "").trim(),
+            items,
+          }
+        : {
+            key: `tpl-${Date.now()}`,
+            name: (values.name || "").trim(),
+            code: (values.code || "").trim(),
+            items,
+          };
+      onSave(saved, !sampleForm);
+      message.success(
+        sampleForm
+          ? "Cập nhật đơn mẫu thành công!"
+          : "Thêm đơn mẫu mới thành công!",
+      );
       onClose();
     });
   };
@@ -90,18 +108,44 @@ export function SampleFormEditDrawer({
     );
   };
 
+  const handleAddProducts = (products: MockProductCatalogItem[]) => {
+    setItems((prev) => {
+      const next = prev.map((item) => ({ ...item }));
+      let maxStt = next.reduce((max, item) => Math.max(max, item.stt), 0);
+
+      products.forEach((p) => {
+        const existingIdx = next.findIndex(
+          (item) => item.productCode === p.productCode,
+        );
+        if (existingIdx >= 0) {
+          next[existingIdx] = {
+            ...next[existingIdx],
+            quantity: next[existingIdx].quantity + 1,
+          };
+        } else {
+          maxStt += 1;
+          next.push({
+            key: p.key,
+            stt: maxStt,
+            productCode: p.productCode,
+            productName: p.productName,
+            unit: p.unit,
+            quantity: 1,
+            dosage: "",
+            instruction: p.instruction || "",
+          });
+        }
+      });
+
+      return next;
+    });
+  };
+
   const handleRemoveItem = (key: string) => {
     setItems((prev) => prev.filter((item) => item.key !== key));
   };
 
   const columns: ColumnsType<SampleFormItem> = [
-    {
-      title: "STT",
-      dataIndex: "stt",
-      key: "stt",
-      width: 65,
-      align: "center",
-    },
     {
       title: "Sản phẩm",
       key: "product",
@@ -201,7 +245,7 @@ export function SampleFormEditDrawer({
               className="text-slate-600!"
             />
             <span className="text-base font-semibold text-slate-800">
-              Chỉnh sửa đơn mẫu
+              {isEdit ? "Chỉnh sửa đơn mẫu" : "Thêm đơn mẫu mới"}
             </span>
           </div>
 
@@ -242,7 +286,7 @@ export function SampleFormEditDrawer({
               rules={[{ required: true, message: "Vui lòng nhập tên đơn mẫu" }]}
               className="mb-0!"
             >
-              <Input placeholder="Nhập tên đơn mẫu" />
+              <Input placeholder="Nhập tên đơn mẫu..." />
             </Form.Item>
           </Col>
           <Col xs={24} md={10}>
@@ -251,7 +295,7 @@ export function SampleFormEditDrawer({
               label="Mã nhận diện"
               className="mb-0!"
             >
-              <Input placeholder="Nhập mã nhận diện" />
+              <Input placeholder="Nhập liên kết hoặc mô tả..." />
             </Form.Item>
           </Col>
         </Row>
@@ -263,7 +307,8 @@ export function SampleFormEditDrawer({
         </span>
         <Button
           icon={<PlusOutlined />}
-          onClick={() => message.info("Chức năng tìm và chọn sản phẩm")}
+          style={{ borderColor: "#1677ff", color: "#1677ff" }}
+          onClick={() => setPickerOpen(true)}
         >
           Tìm và chọn sản phẩm
         </Button>
@@ -274,7 +319,20 @@ export function SampleFormEditDrawer({
         columns={columns}
         dataSource={items}
         rowKey="key"
-        locale={{ emptyText: "Chưa có sản phẩm nào" }}
+        locale={{
+        emptyText: (
+          <span className="text-[12px] text-slate-400">
+            Chưa có sản phẩm nào được thêm vào đơn mẫu
+          </span>
+  ),
+}}
+      />
+
+      <ProductPickerModal
+        open={pickerOpen}
+        existingProductCodes={items.map((item) => item.productCode)}
+        onClose={() => setPickerOpen(false)}
+        onConfirm={handleAddProducts}
       />
     </Drawer>
   );
