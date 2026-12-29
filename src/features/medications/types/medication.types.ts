@@ -115,3 +115,13 @@ export interface ProductDto {
   name_vn: string;  
   type_id?: ProductTypeId;
 }
+
+export interface ProductCatalogItem {
+  key: string;
+  productCode: string;
+  productName: string;
+  sku?: string;
+  strength?: string;
+  unit: string;
+  instruction?: string;
+}

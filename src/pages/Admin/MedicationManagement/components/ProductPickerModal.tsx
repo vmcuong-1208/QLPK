@@ -12,17 +12,19 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { medicationService } from "@/features/medications/services/medicationService";
-import type { MockProductCatalogItem } from "@/features/medications/mocks/product.mock";
-import type { ProductDto } from "@/features/medications/types/medication.types";
+import type {
+  ProductCatalogItem,
+  ProductDto,
+} from "@/features/medications/types/medication.types";
 
 interface ProductPickerModalProps {
   open: boolean;
   existingProductCodes?: string[];
   onClose: () => void;
-  onConfirm: (products: MockProductCatalogItem[]) => void;
+  onConfirm: (products: ProductCatalogItem[]) => void;
 }
 
-function mapProductDto(dto: ProductDto): MockProductCatalogItem {
+function mapProductDto(dto: ProductDto): ProductCatalogItem {
   return {
     key: dto.product_id || dto.product_code,
     productCode: dto.product_code || dto.product_id,
@@ -40,13 +42,27 @@ export function ProductPickerModal({
   const [searchText, setSearchText] = useState("");
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
   const [selectedItemsMap, setSelectedItemsMap] = useState<
-    Record<string, MockProductCatalogItem>
+    Record<string, ProductCatalogItem>
   >({});
-  const [products, setProducts] = useState<MockProductCatalogItem[]>([]);
+  const [products, setProducts] = useState<ProductCatalogItem[]>([]);
   const [totalProducts, setTotalProducts] = useState(0);
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
+
+  // const getData = async (params:{
+  //   page:number,
+  //   page_size:number
+  // }) =>{
+
+  //   const response = await fetData({
+  //     ...params
+  //   });
+  //   if(response.success) {
+  //     const data = response?.data ?? []
+  //   }
+  // }
+
 
   useEffect(() => {
     if (!open) return;
@@ -90,7 +106,7 @@ export function ProductPickerModal({
     (p) => !existingProductCodes.includes(p.productCode),
   );
 
-  const toggleRow = (record: MockProductCatalogItem) => {
+  const toggleRow = (record: ProductCatalogItem) => {
     setSelectedKeys((prev) =>
       prev.includes(record.key)
         ? prev.filter((k) => k !== record.key)
@@ -117,12 +133,12 @@ export function ProductPickerModal({
   const handleConfirm = () => {
     const selectedProducts = selectedKeys
       .map((k) => selectedItemsMap[String(k)])
-      .filter((item): item is MockProductCatalogItem => Boolean(item));
+      .filter((item): item is ProductCatalogItem => Boolean(item));
     onConfirm(selectedProducts);
     handleClose();
   };
 
-  const columns: ColumnsType<MockProductCatalogItem> = [
+  const columns: ColumnsType<ProductCatalogItem> = [
     {
       title: "Mã SP",
       dataIndex: "productCode",
@@ -194,7 +210,7 @@ export function ProductPickerModal({
         </Space.Compact>
 
         <div className="customer-info__table-wrap [&_thead_th]:text-left! [&_.ant-table-selection-column]:text-center! [&_.ant-table-selection]:justify-center!">
-          <Table<MockProductCatalogItem>
+          <Table<ProductCatalogItem>
             size="small"
             bordered
             loading={loading}
@@ -203,6 +219,7 @@ export function ProductPickerModal({
             columns={columns}
             rowKey="key"
             scroll={{ y: 340, x: "max-content" }}
+            
             rowSelection={{
               selectedRowKeys: selectedKeys,
               preserveSelectedRowKeys: true,
@@ -234,7 +251,7 @@ export function ProductPickerModal({
             total={Math.max(totalProducts, 1)}
             onChange={(page) => {
               setLoading(true);
-              setCurrentPage(page);
+              setCurrentPage(page); 
             }}
             showSizeChanger={false}
           />
@@ -242,9 +259,9 @@ export function ProductPickerModal({
             size="small"
             disabled={loading}
             value={pageSize}
-            onChange={(val) => {
+            onChange={(value) => {
               setLoading(true);
-              setPageSize(val);
+              setPageSize(value);
               setCurrentPage(1);
             }}
             options={[

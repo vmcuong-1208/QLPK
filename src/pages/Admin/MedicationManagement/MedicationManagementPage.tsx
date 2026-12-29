@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -13,6 +13,8 @@ import {
   Input,
   Modal,
   Pagination,
+  Popconfirm,
+  Radio,
   Select,
   Space,
   Tooltip,
@@ -69,6 +71,24 @@ export function MedicationManagementPage() {
     null,
   );
   const [formDrawerOpen, setFormDrawerOpen] = useState(false);
+  const skipItemsFetchForIdRef = useRef<string | null>(null);
+  const productNameCacheRef = useRef<Record<string, string>>({});
+
+  const resolveItemsWithNames = useCallback((items: SampleFormItemDto[]) => {
+    return items.map((item, index) => {
+      const mapped = mapSampleFormItem(item, index);
+      if (
+        !mapped.productName &&
+        productNameCacheRef.current[mapped.productCode]
+      ) {
+        return {
+          ...mapped,
+          productName: productNameCacheRef.current[mapped.productCode],
+        };
+      }
+      return mapped;
+    });
+  }, []);
 
   const loadTemplates = useCallback(
     async (page = currentPage, size = pageSize, keyword = appliedSearch) => {
@@ -97,6 +117,9 @@ export function MedicationManagementPage() {
             setSelectedId(selectedId);
           } else {
             setSelectedId(mapped.length > 0 ? mapped[0].key : "");
+            if (mapped.length === 0) {
+              setSelectedItems([]);
+            }
           }
         } else {
           message.error(res.message || "Không tải được danh sách đơn mẫu");
@@ -166,6 +189,9 @@ export function MedicationManagementPage() {
             setSelectedId(selectedId);
           } else {
             setSelectedId(mapped.length > 0 ? mapped[0].key : "");
+            if (mapped.length === 0) {
+              setSelectedItems([]);
+            }
           }
         } else {
           message.error(res.message || "Không tải được danh sách đơn mẫu");
@@ -199,7 +225,7 @@ export function MedicationManagementPage() {
       .then((res) => {
         if (!active) return;
         if (res.success && Array.isArray(res.data)) {
-          setSelectedItems(res.data.map(mapSampleFormItem));
+          setSelectedItems(resolveItemsWithNames(res.data));
         } else {
           setSelectedItems([]);
         }
@@ -215,29 +241,41 @@ export function MedicationManagementPage() {
     };
   }, [selectedId]);
 
-  const selectedTemplate =
-    templates.find((t) => t.key === selectedId) || templates[0] || null;
+  const normalizedSearch = searchText.trim().toLowerCase();
+  const displayedTemplates = normalizedSearch
+    ? templates.filter((t) => t.name.toLowerCase().includes(normalizedSearch))
+    : templates;
 
-  const handleDeleteTemplate = (tpl: SampleForm) => {
+  const selectedTemplate =
+    displayedTemplates.find((t) => t.key === selectedId) ||
+    displayedTemplates[0] ||
+    null;
+
+  const handleDeleteTemplate = (temple: SampleForm) => {
     Modal.confirm({
       centered: true,
-      title: "Xác nhận xóa đơn mẫu",
+      title: "Xác nhận xóa dữ liệu",
       content: (
         <span>
-          Bạn có chắc muốn xóa{" "}
-          <span className="font-semibold text-red-500">{tpl.name}</span>?
+          Hành động này{" "}
+          <span className="font-semibold text-red-500">không thể hoàn tác</span>{" "}
+          Bạn có chắc chắn muốn tiếp tục?
         </span>
       ),
-      okText: "Xóa",
-      cancelText: "Hủy",
-      okButtonProps: { danger: true },
+      okText: "Đồng ý",
+      cancelText: "Hủy bỏ",
+      okButtonProps: { danger: true, type: "primary" },
+      cancelButtonProps: { type: "text" },
       onOk: async () => {
         try {
           const res = await medicationService.deleteSampleForm({
-            dss_id: tpl.key,
+            dss_id: temple.key,
           });
           if (res.success) {
             message.success("Đã xóa đơn mẫu");
+            if (temple.key === selectedId) {
+              setSelectedItems([]);
+            }
             await loadTemplates(currentPage, pageSize, appliedSearch);
           } else {
             message.error(res.message || "Xóa đơn mẫu thất bại");
@@ -276,13 +314,12 @@ export function MedicationManagementPage() {
       title: "Mã SP",
       dataIndex: "productCode",
       key: "productCode",
-      width: 150,
+      width: 140,
     },
     {
       title: "Tên sản phẩm",
       dataIndex: "productName",
       key: "productName",
-      width: 240,
     },
     {
       title: "Số lượng",
@@ -295,30 +332,32 @@ export function MedicationManagementPage() {
       title: "Liều dùng",
       dataIndex: "dosage",
       key: "dosage",
-      width: 180,
+      width: 300,
     },
     {
       title: "Hướng dẫn",
       dataIndex: "instruction",
       key: "instruction",
-      width: 220,
+      width: 340,
     },
     {
       title: "Thao tác",
       key: "actions",
-      width: 90,
+      width: 80,
       align: "center",
       fixed: "right",
       render: (_: unknown, record: SampleFormItem) => (
-        <Tooltip title="Xóa thuốc">
-          <Button
-            type="text"
-            size="small"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() => void handleDeleteMedication(record.key)}
-          />
-        </Tooltip>
+        <Popconfirm
+          title="Xóa sản phẩm này?"
+          okText="Đồng ý"
+          cancelText="Hủy"
+          placement="top"
+          onConfirm={() => void handleDeleteMedication(record.key)}
+        >
+          <Tooltip title="Xóa thuốc">
+            <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+          </Tooltip>
+        </Popconfirm>
       ),
     },
   ];
@@ -353,7 +392,12 @@ export function MedicationManagementPage() {
                   placeholder="Tìm kiếm"
                   prefix={<SearchOutlined className="text-blue-500!" />}
                   value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setSearchText(value);
+                    setAppliedSearch(value);
+                    setCurrentPage(1);
+                  }}
                   onPressEnter={() => {
                     setCurrentPage(1);
                     setAppliedSearch(searchText);
@@ -390,17 +434,17 @@ export function MedicationManagementPage() {
                 <div className="text-center text-xs text-slate-400 py-8">
                   Đang tải danh sách...
                 </div>
-              ) : templates.length === 0 ? (
+              ) : displayedTemplates.length === 0 ? (
                 <div className="text-center text-xs text-slate-400 py-8">
                   Không có dữ liệu
                 </div>
               ) : (
-                templates.map((tpl) => {
-                  const isActive = selectedTemplate?.key === tpl.key;
+                displayedTemplates.map((temple) => {
+                  const isActive = selectedTemplate?.key === temple.key;
                   return (
                     <div
-                      key={tpl.key}
-                      onClick={() => setSelectedId(tpl.key)}
+                      key={temple.key}
+                      onClick={() => setSelectedId(temple.key)}
                       className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border cursor-pointer transition-colors ${
                         isActive
                           ? "border-blue-400 bg-blue-50/40"
@@ -408,15 +452,10 @@ export function MedicationManagementPage() {
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <span
-                          className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                            isActive ? "border-blue-500" : "border-slate-300"
-                          }`}
-                        >
-                          {isActive && (
-                            <span className="w-2 h-2 rounded-full bg-blue-500" />
-                          )}
-                        </span>
+                        <Radio
+                          checked={isActive}
+                          className="m-0! shrink-0 pointer-events-none"
+                        />
                         <span
                           className={`text-sm truncate ${
                             isActive
@@ -424,7 +463,7 @@ export function MedicationManagementPage() {
                               : "text-slate-700"
                           }`}
                         >
-                          {tpl.name}
+                          {temple.name}
                         </span>
                       </div>
 
@@ -440,11 +479,11 @@ export function MedicationManagementPage() {
                             className="!text-blue-500 !border-blue-400 hover:!bg-blue-50"
                             onClick={() => {
                               setEditingTemplate({
-                                ...tpl,
+                                ...temple,
                                 items:
-                                  tpl.key === selectedTemplate?.key
+                                  temple.key === selectedTemplate?.key
                                     ? selectedItems
-                                    : tpl.items,
+                                    : temple.items,
                               });
                               setFormDrawerOpen(true);
                             }}
@@ -456,7 +495,7 @@ export function MedicationManagementPage() {
                             size="small"
                             danger
                             icon={<DeleteOutlined />}
-                            onClick={() => handleDeleteTemplate(tpl)}
+                            onClick={() => handleDeleteTemplate(temple)}
                           />
                         </Tooltip>
                       </div>
@@ -474,6 +513,8 @@ export function MedicationManagementPage() {
                 pageSize={pageSize}
                 total={Math.max(totalTemplates, 1)}
                 onChange={(page) => setCurrentPage(page)}
+                pageSizeOptions={[10, 20, 50]}
+                showSizeChanger
               />
               <Select
                 size="small"
@@ -497,7 +538,7 @@ export function MedicationManagementPage() {
       <div className="flex-1 min-w-0 bg-white border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200">
           <h2 className="text-base font-bold text-slate-800 m-0">
-            {selectedTemplate?.name || "Chưa chọn đơn mẫu"}
+            {selectedTemplate?.name}
           </h2>
           <Button
             shape="round"
@@ -529,12 +570,69 @@ export function MedicationManagementPage() {
           setFormDrawerOpen(false);
           setEditingTemplate(null);
         }}
-        onSave={(updated) => {
-          setTemplates((prev) =>
-            prev.map((tpl) => (tpl.key === updated.key ? updated : tpl)),
-          );
-          if (selectedId === updated.key) {
-            setSelectedItems(updated.items);
+        onSave={async (saved, isNew) => {
+          try {
+            const res = await medicationService.upsertSampleForm({
+              dss_id: isNew ? undefined : saved.key,
+              dss_name: saved.name,
+              dss_lnk: saved.code || "",
+              dss_app: true,
+              type_id: "DP",
+              list_item: saved.items.map((item, index) => ({
+                product_id: item.key,
+                num_ord: item.stt ?? index + 1,
+                qty_min: item.quantity,
+                dosage: item.dosage,
+                guide: item.instruction,
+              })),
+            });
+
+            if (res.success) {
+              saved.items.forEach((item) => {
+                if (item.productCode && item.productName) {
+                  productNameCacheRef.current[item.productCode] =
+                    item.productName;
+                }
+              });
+              const normalizedItems = saved.items.map((item) => ({
+                ...item,
+                key: item.productCode || item.key,
+              }));
+              const savedId = res.data?.dss_id;
+              if (isNew) {
+                if (savedId) {
+                  skipItemsFetchForIdRef.current = savedId;
+                  setTemplates((prev) => [
+                    { ...saved, key: savedId, items: normalizedItems },
+                    ...prev,
+                  ]);
+                  setTotalTemplates((prev) => prev + 1);
+                  setSelectedId(savedId);
+                  setSelectedItems(normalizedItems);
+                } else {
+                  setCurrentPage(1);
+                  await loadTemplates(1, pageSize, appliedSearch);
+                }
+              } else {
+                const updatedId = savedId || saved.key;
+                setTemplates((prev) =>
+                  prev.map((temple) =>
+                    temple.key === saved.key
+                      ? { ...saved, key: updatedId, items: normalizedItems }
+                      : temple,
+                  ),
+                );
+                if (selectedId === saved.key) {
+                  setSelectedItems(normalizedItems);
+                }
+              }
+            } else {
+              message.error(res.message || "Lưu đơn mẫu thất bại");
+            }
+          } catch (err) {
+            message.error(
+              err instanceof Error ? err.message : "Lỗi khi lưu đơn mẫu",
+            );
           }
         }}
       />

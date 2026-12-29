@@ -21,10 +21,10 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import { AppTable } from "@/components/table/AppTable";
 import type {
+  ProductCatalogItem,
   SampleForm,
   SampleFormItem,
 } from "@/features/medications/types/medication.types";
-import type { MockProductCatalogItem } from "@/features/medications/mocks/product.mock";
 import { ProductPickerModal } from "./ProductPickerModal";
 
 interface SampleFormEditDrawerProps {
@@ -68,7 +68,7 @@ export function SampleFormEditDrawer({
             items,
           }
         : {
-            key: `tpl-${Date.now()}`,
+            key: `temple-${Date.now()}`,
             name: (values.name || "").trim(),
             code: (values.code || "").trim(),
             items,
@@ -108,7 +108,7 @@ export function SampleFormEditDrawer({
     );
   };
 
-  const handleAddProducts = (products: MockProductCatalogItem[]) => {
+  const handleAddProducts = (products: ProductCatalogItem[]) => {
     setItems((prev) => {
       const next = prev.map((item) => ({ ...item }));
       let maxStt = next.reduce((max, item) => Math.max(max, item.stt), 0);
@@ -229,7 +229,12 @@ export function SampleFormEditDrawer({
       open={open}
       onClose={onClose}
       afterOpenChange={(isOpen) => {
-        if (isOpen) resetToInitial();
+        if (isOpen) {
+          resetToInitial();
+        } else {
+          form.resetFields();
+          setItems([]);
+        }
       }}
       placement="right"
       size="large"
