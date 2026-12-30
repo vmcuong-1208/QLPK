@@ -16,22 +16,21 @@ import {
   Row,
   Space,
   Tooltip,
-  message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { AppTable } from "@/components/table/AppTable";
 import type {
-  ProductCatalogItem,
-  SampleForm,
-  SampleFormItem,
+  ProductDto,
+  SampleFormDto,
+  SampleFormItemDto,
 } from "@/features/medications/types/medication.types";
 import { ProductPickerModal } from "./ProductPickerModal";
 
 interface SampleFormEditDrawerProps {
   open: boolean;
-  sampleForm: SampleForm | null;
+  sampleForm: SampleFormDto | null;
   onClose: () => void;
-  onSave: (saved: SampleForm, isNew: boolean) => void;
+  onSave: (saved: SampleFormDto, isNew: boolean) => void;
 }
 
 export function SampleFormEditDrawer({
@@ -42,17 +41,17 @@ export function SampleFormEditDrawer({
 }: SampleFormEditDrawerProps) {
   const isEdit = Boolean(sampleForm);
   const [form] = Form.useForm();
-  const [items, setItems] = useState<SampleFormItem[]>([]);
+  const [items, setItems] = useState<SampleFormItemDto[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const resetToInitial = () => {
     form.resetFields();
     if (sampleForm) {
       form.setFieldsValue({
-        name: sampleForm.name,
-        code: sampleForm.code || "",
+        name: sampleForm.dss_name,
+        code: sampleForm.dss_lnk || "",
       });
-      setItems(sampleForm.items.map((item) => ({ ...item })));
+      setItems((sampleForm.list_item || []).map((item) => ({ ...item })));
     } else {
       setItems([]);
     }
@@ -60,28 +59,31 @@ export function SampleFormEditDrawer({
 
   const handleSave = () => {
     form.validateFields().then((values) => {
-      const saved: SampleForm = sampleForm
+      const saved: SampleFormDto = sampleForm
         ? {
             ...sampleForm,
-            name: (values.name || "").trim(),
-            code: (values.code || "").trim(),
-            items,
+            dss_name: (values.name || "").trim(),
+            dss_lnk: (values.code || "").trim(),
+            list_item: items,
           }
         : {
-            key: `temple-${Date.now()}`,
-            name: (values.name || "").trim(),
-            code: (values.code || "").trim(),
-            items,
+            dss_id: "",
+            dss_name: (values.name || "").trim(),
+            dss_lnk: (values.code || "").trim(),
+            list_item: items,
           };
       onSave(saved, !sampleForm);
-      message.success(
-        sampleForm
-          ? "Cập nhật đơn mẫu thành công!"
-          : "Thêm đơn mẫu mới thành công!",
-      );
-      onClose();
     });
   };
+
+  useEffect(() => {
+    if (open) {
+      resetToInitial();
+    } else {
+      form.resetFields();
+      setItems([]);
+    }
+  }, [open, sampleForm]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,40 +101,41 @@ export function SampleFormEditDrawer({
   }, [open, sampleForm, items]);
 
   const updateItemField = (
-    key: string,
-    field: "quantity" | "dosage" | "instruction",
+    productId: string,
+    field: "qty_min" | "dosage" | "guide",
     value: number | string,
   ) => {
     setItems((prev) =>
-      prev.map((item) => (item.key === key ? { ...item, [field]: value } : item)),
+      prev.map((item) =>
+        item.product_id === productId ? { ...item, [field]: value } : item,
+      ),
     );
   };
 
-  const handleAddProducts = (products: ProductCatalogItem[]) => {
+  const handleAddProducts = (products: ProductDto[]) => {
     setItems((prev) => {
       const next = prev.map((item) => ({ ...item }));
-      let maxStt = next.reduce((max, item) => Math.max(max, item.stt), 0);
+      let maxOrd = next.reduce((max, item) => Math.max(max, item.num_ord), 0);
 
       products.forEach((p) => {
         const existingIdx = next.findIndex(
-          (item) => item.productCode === p.productCode,
+          (item) => item.product_id === p.product_id,
         );
         if (existingIdx >= 0) {
           next[existingIdx] = {
             ...next[existingIdx],
-            quantity: next[existingIdx].quantity + 1,
+            qty_min: next[existingIdx].qty_min + 1,
           };
         } else {
-          maxStt += 1;
+          maxOrd += 1;
           next.push({
-            key: p.key,
-            stt: maxStt,
-            productCode: p.productCode,
-            productName: p.productName,
-            unit: p.unit,
-            quantity: 1,
+            product_id: p.product_id,
+            product_code: p.product_code,
+            name_vn: p.name_vn,
+            num_ord: maxOrd,
+            qty_min: 1,
             dosage: "",
-            instruction: p.instruction || "",
+            guide: "",
           });
         }
       });
@@ -141,37 +144,38 @@ export function SampleFormEditDrawer({
     });
   };
 
-  const handleRemoveItem = (key: string) => {
-    setItems((prev) => prev.filter((item) => item.key !== key));
+  const handleRemoveItem = (productId: string) => {
+    setItems((prev) => prev.filter((item) => item.product_id !== productId));
   };
 
-  const columns: ColumnsType<SampleFormItem> = [
+  const columns: ColumnsType<SampleFormItemDto> = [
     {
       title: "Sản phẩm",
       key: "product",
       width: 280,
-      render: (_: unknown, record: SampleFormItem) => (
+      render: (_: unknown, record: SampleFormItemDto) => (
         <div className="leading-tight">
-          <div className="font-medium text-slate-800">{record.productName}</div>
+          <div className="font-medium text-slate-800">{record.name_vn}</div>
           <div className="text-[11.5px] text-slate-400 mt-0.5">
-            Mã: {record.productCode}
-            {record.unit ? ` • ĐVT: ${record.unit}` : ""}
+            Mã: {record.product_code || record.product_id}
           </div>
         </div>
       ),
     },
     {
       title: "SL tối thiểu",
-      dataIndex: "quantity",
-      key: "quantity",
+      dataIndex: "qty_min",
+      key: "qty_min",
       width: 115,
-      render: (val: number, record: SampleFormItem) => (
+      render: (val: number, record: SampleFormItemDto) => (
         <InputNumber
           min={0}
           value={val}
           className="w-full"
           style={{ width: "100%" }}
-          onChange={(v) => updateItemField(record.key, "quantity", v ?? 0)}
+          onChange={(v) =>
+            updateItemField(record.product_id, "qty_min", v ?? 0)
+          }
         />
       ),
     },
@@ -180,26 +184,26 @@ export function SampleFormEditDrawer({
       dataIndex: "dosage",
       key: "dosage",
       width: 240,
-      render: (val: string, record: SampleFormItem) => (
+      render: (val: string | undefined, record: SampleFormItemDto) => (
         <Input
           placeholder="Nhập liều dùng"
-          value={val}
+          value={val || ""}
           onChange={(e) =>
-            updateItemField(record.key, "dosage", e.target.value)
+            updateItemField(record.product_id, "dosage", e.target.value)
           }
         />
       ),
     },
     {
       title: "Hướng dẫn sử dụng",
-      dataIndex: "instruction",
-      key: "instruction",
-      render: (val: string, record: SampleFormItem) => (
+      dataIndex: "guide",
+      key: "guide",
+      render: (val: string | undefined, record: SampleFormItemDto) => (
         <Input
           placeholder="Nhập hướng dẫn"
-          value={val}
+          value={val || ""}
           onChange={(e) =>
-            updateItemField(record.key, "instruction", e.target.value)
+            updateItemField(record.product_id, "guide", e.target.value)
           }
         />
       ),
@@ -210,14 +214,14 @@ export function SampleFormEditDrawer({
       width: 60,
       align: "center",
       fixed: "right",
-      render: (_: unknown, record: SampleFormItem) => (
+      render: (_: unknown, record: SampleFormItemDto) => (
         <Tooltip title="Xóa dòng">
           <Button
             type="text"
             size="small"
             danger
             icon={<DeleteOutlined />}
-            onClick={() => handleRemoveItem(record.key)}
+            onClick={() => handleRemoveItem(record.product_id)}
           />
         </Tooltip>
       ),
@@ -228,14 +232,6 @@ export function SampleFormEditDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      afterOpenChange={(isOpen) => {
-        if (isOpen) {
-          resetToInitial();
-        } else {
-          form.resetFields();
-          setItems([]);
-        }
-      }}
       placement="right"
       size="large"
       closable={false}
@@ -319,11 +315,11 @@ export function SampleFormEditDrawer({
         </Button>
       </div>
 
-      <AppTable<SampleFormItem>
+      <AppTable<SampleFormItemDto>
         className="[&_thead_th]:text-left!"
         columns={columns}
         dataSource={items}
-        rowKey="key"
+        rowKey="product_id"
         locale={{
         emptyText: (
           <span className="text-[12px] text-slate-400">
@@ -335,7 +331,7 @@ export function SampleFormEditDrawer({
 
       <ProductPickerModal
         open={pickerOpen}
-        existingProductCodes={items.map((item) => item.productCode)}
+        existingProductIds={items.map((item) => item.product_id)}
         onClose={() => setPickerOpen(false)}
         onConfirm={handleAddProducts}
       />

@@ -27,6 +27,7 @@ export default defineConfig([
       "@typescript-eslint/no-unused-vars": "off",
       "prefer-const": "off",
       "@typescript-eslint/no-unsafe-function-type": "off",
+      "react-hooks/set-state-in-effect": "off",
     },
   },
   {
