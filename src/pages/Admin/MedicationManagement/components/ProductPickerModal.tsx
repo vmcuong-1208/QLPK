@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { SearchOutlined } from "@ant-design/icons";
 import {
   Button,
   Input,
   Modal,
   Pagination,
-  Select,
   Space,
   Table,
-  message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { medicationService } from "@/features/medications/services/medicationService";
@@ -35,39 +33,21 @@ export function ProductPickerModal({
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
-  const requestIdRef = useRef(0);
 
-  const getData = useCallback(
-    async (params: { page: number; page_size: number; search?: string }) => {
-      const requestId = ++requestIdRef.current;
-      setLoading(true);
-      try {
-        const res = await medicationService.searchProducts(params);
-        if (requestId !== requestIdRef.current) return;
-        if (res.success && Array.isArray(res.data)) {
-          setProducts(res.data);
-          setTotalProducts(res.pagination?.total ?? res.data.length);
-        } else {
-          setProducts([]);
-          setTotalProducts(0);
-        }
-      } catch (err) {
-        if (requestId !== requestIdRef.current) return;
-        message.error(
-          err instanceof Error
-            ? err.message
-            : "Lỗi kết nối khi tải danh sách sản phẩm",
-        );
-        setProducts([]);
-        setTotalProducts(0);
-      } finally {
-        if (requestId === requestIdRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [],
-  );
+  const getData = async (params: {
+    page: number;
+    page_size: number;
+    search?: string;
+  }) => {
+    setLoading(true);
+    const res = await medicationService.searchProducts(params);
+    if (res.success) {
+      const data = res.data ?? [];
+      setProducts(data);
+      setTotalProducts(res.pagination?.total ?? data.length);
+    }
+    setLoading(false);
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -84,7 +64,7 @@ export function ProductPickerModal({
       page: currentPage,
       page_size: pageSize,
     });
-  }, [open, debouncedSearch, currentPage, pageSize, getData]);
+  }, [open, debouncedSearch, currentPage, pageSize]);
 
   const displayedProducts = products.filter(
     (p) => !existingProductIds.includes(p.product_id),
@@ -154,7 +134,6 @@ export function ProductPickerModal({
             placeholder="Nhập mã sản phẩm, tên sản phẩm, SKU..."
             value={searchText}
             onChange={(e) => {
-              setLoading(true);
               setSearchText(e.target.value);
               setCurrentPage(1);
             }}
@@ -163,9 +142,20 @@ export function ProductPickerModal({
           <Button
             type="primary"
             icon={<SearchOutlined />}
+            loading={loading}
+            disabled={loading}
             onClick={() => {
-              setLoading(true);
-              setCurrentPage(1);
+              const keyword = searchText.trim();
+              if (keyword === debouncedSearch.trim() && currentPage === 1) {
+                void getData({
+                  search: keyword || undefined,
+                  page: 1,
+                  page_size: pageSize,
+                });
+              } else {
+                setDebouncedSearch(keyword);
+                setCurrentPage(1);
+              }
             }}
           >
             Tìm kiếm
@@ -181,7 +171,7 @@ export function ProductPickerModal({
             dataSource={displayedProducts}
             columns={columns}
             rowKey="product_id"
-            scroll={{ y: 340, x: "max-content" }}
+            scroll={{ y: "calc(100vh - 360px)", x: "max-content" }}
             rowSelection={{
               selectedRowKeys: selectedItems.map((item) => item.product_id),
               preserveSelectedRowKeys: true,
@@ -214,27 +204,12 @@ export function ProductPickerModal({
             current={currentPage}
             pageSize={pageSize}
             total={Math.max(totalProducts, 1)}
-            onChange={(page) => {
-              setLoading(true);
-              setCurrentPage(page); 
+            onChange={(page, size) => {
+              setCurrentPage(size !== pageSize ? 1 : page);
+              setPageSize(size);
             }}
-            showSizeChanger={false}
-          />
-          <Select
-            size="small"
-            disabled={loading}
-            value={pageSize}
-            onChange={(value) => {
-              setLoading(true);
-              setPageSize(value);
-              setCurrentPage(1);
-            }}
-            options={[
-              { value: 20, label: "20 / trang" },
-              { value: 50, label: "50 / trang" },
-              { value: 100, label: "100 / trang" },
-            ]}
-            style={{ width: 100 }}
+            pageSizeOptions={[20, 50, 100]}
+            showSizeChanger
           />
         </div>
 

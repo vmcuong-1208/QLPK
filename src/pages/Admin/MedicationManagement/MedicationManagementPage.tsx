@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DeleteOutlined,
   EditOutlined,
@@ -47,7 +47,7 @@ export function MedicationManagementPage() {
     null,
   );
   const [formDrawerOpen, setFormDrawerOpen] = useState(false);
-  const productNameCacheRef = useRef<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -62,46 +62,38 @@ export function MedicationManagementPage() {
   }, [searchText]);
 
   useEffect(() => {
-    let active = true;
     const fetchTemplates = async () => {
       setLoading(true);
-      try {
-        const res = await medicationService.searchSampleForms({
-          type_id: "DP",
-          search: appliedSearch.trim() || undefined,
-          page: currentPage,
-          page_size: pageSize,
-        });
-        if (!active) return;
-        if (res.success && Array.isArray(res.data)) {
-          const data = res.data;
-          setTemplates(data);
-          setTotalTemplates(res.pagination?.total ?? data.length);
-          setSelectedId((prev) => {
-            if (prev && data.some((t) => t.dss_id === prev)) return prev;
-            return data[0]?.dss_id || "";
-          });
-          if (data.length === 0) {
-            setSelectedItems([]);
+      const res = await medicationService.searchSampleForms({
+        type_id: "DP",
+        search: appliedSearch.trim() || undefined,
+        page: currentPage,
+        page_size: pageSize,
+      });
+      if (res.success && Array.isArray(res.data)) {
+        const data = res.data;
+        setTemplates(data);
+        setTotalTemplates(res.pagination?.total ?? data.length);
+        setSelectedId((prev) => {
+          let found = false;
+          for (const item of data) {
+            if (item.dss_id === prev) {
+              found = true;
+              break;
+            }
           }
-        } else {
-          message.error(res.message || "Không tải được danh sách đơn mẫu");
+          if (prev && found) return prev;
+          return data[0]?.dss_id || "";
+        });
+        if (data.length === 0) {
+          setSelectedItems([]);
         }
-      } catch (err) {
-        if (!active) return;
-        message.error(
-          err instanceof Error
-            ? err.message
-            : "Lỗi kết nối khi tải danh sách đơn mẫu",
-        );
-      } finally {
-        if (active) setLoading(false);
+      } else {
+        message.error(res.message || "Không tải được danh sách đơn mẫu");
       }
+      setLoading(false);
     };
     void fetchTemplates();
-    return () => {
-      active = false;
-    };
   }, [currentPage, pageSize, appliedSearch, reload]);
 
   useEffect(() => {
@@ -109,43 +101,21 @@ export function MedicationManagementPage() {
       setSelectedItems([]);
       return;
     }
-    let active = true;
     const fetchItems = async () => {
       setItemsLoading(true);
-      try {
-        const res = await medicationService.searchSampleFormItems({
-          dss_id: selectedId,
-          page: 1,
-          page_size: 100,
-        });
-        if (!active) return;
-        if (res.success && Array.isArray(res.data)) {
-          const items = res.data.map((item) => {
-            if (
-              !item.name_vn &&
-              productNameCacheRef.current[item.product_id]
-            ) {
-              return {
-                ...item,
-                name_vn: productNameCacheRef.current[item.product_id],
-              };
-            }
-            return item;
-          });
-          setSelectedItems(items);
-        } else {
-          setSelectedItems([]);
-        }
-      } catch {
-        if (active) setSelectedItems([]);
-      } finally {
-        if (active) setItemsLoading(false);
+      const res = await medicationService.searchSampleFormItems({
+        dss_id: selectedId,
+        page: 1,
+        page_size: 100,
+      });
+      if (res.success && Array.isArray(res.data)) {
+        setSelectedItems(res.data);
+      } else {
+        setSelectedItems([]);
       }
+      setItemsLoading(false);
     };
     void fetchItems();
-    return () => {
-      active = false;
-    };
   }, [selectedId, itemsReload]);
 
   const selectedTemplate =
@@ -302,10 +272,12 @@ export function MedicationManagementPage() {
                 />
                 <Button
                   icon={<SearchOutlined className="text-blue-500!" />}
+                  loading={loading}
+                  disabled={loading}
                   onClick={() => {
-                    setSearchText("");
-                    setAppliedSearch("");
+                    setAppliedSearch(searchText);
                     setCurrentPage(1);
+                    setReload((prev) => prev + 1);
                   }}
                 />
               </Space.Compact>
@@ -373,6 +345,7 @@ export function MedicationManagementPage() {
                             icon={<EditOutlined />}
                             className="!text-blue-500 !border-blue-400 hover:!bg-blue-50"
                             onClick={() => {
+                              setSelectedId(tpl.dss_id);
                               setEditingTemplate({
                                 ...tpl,
                                 list_item:
@@ -390,7 +363,10 @@ export function MedicationManagementPage() {
                             size="small"
                             danger
                             icon={<DeleteOutlined />}
-                            onClick={() => handleDeleteTemplate(tpl)}
+                            onClick={() => {
+                              setSelectedId(tpl.dss_id);
+                              handleDeleteTemplate(tpl);
+                            }}
                           />
                         </Tooltip>
                       </div>
@@ -443,18 +419,21 @@ export function MedicationManagementPage() {
           columns={columns}
           dataSource={selectedItems}
           rowKey="product_id"
+          scroll={{ y: "calc(100vh - 260px)", x: "max-content" }}
           locale={{ emptyText: "Không có dữ liệu" }}
         />
       </div>
 
       <SampleFormEditDrawer
         open={formDrawerOpen}
+        saving={saving}
         sampleForm={editingTemplate}
         onClose={() => {
           setFormDrawerOpen(false);
           setEditingTemplate(null);
         }}
         onSave={async (saved, isNew) => {
+          setSaving(true);
           try {
             const listItems = saved.list_item || [];
             const res = await medicationService.upsertSampleForm({
@@ -473,12 +452,6 @@ export function MedicationManagementPage() {
             });
 
             if (res.success) {
-              listItems.forEach((item) => {
-                if (item.product_id && item.name_vn) {
-                  productNameCacheRef.current[item.product_id] = item.name_vn;
-                }
-              });
-
               const savedId = res.data?.dss_id;
               if (isNew) {
                 if (savedId) {
@@ -497,6 +470,8 @@ export function MedicationManagementPage() {
             message.error(
               err instanceof Error ? err.message : "Lỗi khi lưu đơn mẫu",
             );
+          } finally {
+            setSaving(false);
           }
         }}
       />

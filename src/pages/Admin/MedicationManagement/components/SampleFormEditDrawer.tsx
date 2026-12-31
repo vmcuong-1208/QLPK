@@ -28,6 +28,7 @@ import { ProductPickerModal } from "./ProductPickerModal";
 
 interface SampleFormEditDrawerProps {
   open: boolean;
+  saving?: boolean;
   sampleForm: SampleFormDto | null;
   onClose: () => void;
   onSave: (saved: SampleFormDto, isNew: boolean) => void;
@@ -35,6 +36,7 @@ interface SampleFormEditDrawerProps {
 
 export function SampleFormEditDrawer({
   open,
+  saving = false,
   sampleForm,
   onClose,
   onSave,
@@ -58,6 +60,7 @@ export function SampleFormEditDrawer({
   };
 
   const handleSave = () => {
+    if (saving) return;
     form.validateFields().then((values) => {
       const saved: SampleFormDto = sampleForm
         ? {
@@ -262,6 +265,7 @@ export function SampleFormEditDrawer({
               type="primary"
               shape="round"
               icon={<SaveOutlined />}
+              loading={saving}
               onClick={handleSave}
             >
               F8 - Lưu
@@ -320,6 +324,7 @@ export function SampleFormEditDrawer({
         columns={columns}
         dataSource={items}
         rowKey="product_id"
+        scroll={{ y: "calc(100vh - 280px)", x: "max-content" }}
         locale={{
         emptyText: (
           <span className="text-[12px] text-slate-400">
